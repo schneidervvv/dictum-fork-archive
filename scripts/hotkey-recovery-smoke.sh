@@ -11,7 +11,7 @@ from pathlib import Path
 import sys
 import re
 root = Path(sys.argv[1])
-workflow = (root / "TypeWhisper/Models/Workflow.swift").read_text()
+workflow = (root / "dictum/Models/Workflow.swift").read_text()
 start = workflow.index("enum WorkflowHotkeyBehavior:")
 end = workflow.index("\nstruct WorkflowTrigger:", start)
 # Compile the production service and enum verbatim. Only app-wide logging and
@@ -22,12 +22,12 @@ import ApplicationServices
 enum AppConstants { static let loggerSubsystem = "com.typewhisper.hotkey-recovery-smoke" }
 func localizedAppText(_ text: String, de: String) -> String { text }
 '''
-insertion = (root / "TypeWhisper/Services/TextInsertionService.swift").read_text()
+insertion = (root / "dictum/Services/TextInsertionService.swift").read_text()
 marker = re.search(r"(?:nonisolated )?static let simulatedReturnEventMarker[^\n]+", insertion).group(0)
 source += "enum TextInsertionService { " + marker + " }\n"
-source += (root / "TypeWhisper/App/UserDefaultsKeys.swift").read_text()
+source += (root / "dictum/App/UserDefaultsKeys.swift").read_text()
 source += workflow[start:end]
-source += (root / "TypeWhisper/Services/HotkeyService.swift").read_text()
+source += (root / "dictum/Services/HotkeyService.swift").read_text()
 source += '''
 let service = HotkeyService()
 let mask = CGEventMask(1) << CGEventType.keyDown.rawValue

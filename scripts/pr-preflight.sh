@@ -39,6 +39,6 @@ log "checking release signing helper"
 run_if_exists scripts/check_release_signing.sh --self-test
 
 log "running Plugin SDK tests"
-swift test --package-path TypeWhisperPluginSDK
+swift test --package-path dictumPluginSDK
 
 log "preflight complete"

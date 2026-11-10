@@ -48,7 +48,7 @@ def literal(source, start):
 def main():
     missing = []
     checked = 0
-    for folder in [ROOT / "TypeWhisper", ROOT / "TypeWhisperPluginSDK"]:
+    for folder in [ROOT / "dictum", ROOT / "dictumPluginSDK"]:
         for path in sorted(folder.rglob("*.swift")):
             if any(part in {".build", "Tests"} for part in path.relative_to(folder).parts):
                 continue

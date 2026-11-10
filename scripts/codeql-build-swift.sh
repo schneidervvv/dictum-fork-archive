@@ -60,7 +60,7 @@ xcodebuild build \
   -onlyUsePackageVersionsFromResolvedFile \
   -skipPackageUpdates \
   -scmProvider xcode \
-  -project TypeWhisper.xcodeproj \
+  -project dictum.xcodeproj \
   "${target_args[@]}" \
   -configuration Debug \
   -clonedSourcePackagesDirPath "$source_packages" \

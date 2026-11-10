@@ -23,7 +23,7 @@ for test_script in scripts/test_*.py; do
 done
 
 log "checking plugin release policy"
-python3 scripts/validate_plugin_release_manifest.py TypeWhisperPluginSDK/Plugins/*/manifest.json
+python3 scripts/validate_plugin_release_manifest.py dictumPluginSDK/Plugins/*/manifest.json
 
 log "checking localization completeness"
 python3 scripts/check_localization_completeness.py

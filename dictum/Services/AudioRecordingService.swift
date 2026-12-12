@@ -2087,6 +2087,10 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
 
         let routeActivationRequest = selectedRouteActivationRequest
         outputVolumeGuard.captureBaseline()
+        // 蓝牙麦克风本来就是系统默认输入时，这次开始不会切换默认输入，不必等待切换稳定。
+        let bluetoothInputWasAlreadyDefault = routeActivationRequest.usesBluetoothTransport
+            && routeActivationRequest.inputDeviceID != nil
+            && defaultInputController.defaultInputDeviceID() == routeActivationRequest.inputDeviceID
 
         guard inputActivationGuard.activateIfNeeded(
             deviceID: routeActivationRequest.inputDeviceID,
@@ -2104,7 +2108,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                 && self.preparedBluetoothInput?.engine.isRunning == true
         }
         do {
-            if !hasRunningPreparedInput {
+            if !hasRunningPreparedInput, !bluetoothInputWasAlreadyDefault {
                 try waitForBluetoothRouteStabilizationIfNeeded(
                     inputDeviceID: routeActivationRequest.inputDeviceID,
                     usesBluetoothTransport: routeActivationRequest.usesBluetoothTransport,

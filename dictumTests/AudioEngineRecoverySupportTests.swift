@@ -2986,6 +2986,43 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
         XCTAssertEqual(inputActivationGuard.restoreCalls, ["recording-stop-override"])
     }
 
+    func testStartRecordingSkipsBluetoothRouteWaitWhenInputIsAlreadyTheDefault() async {
+        let routeEvents = startBluetoothRecordingRouteEvents(defaultInputDeviceID: AudioDeviceID(42))
+
+        XCTAssertEqual(routeEvents, ["input:recording-start"])
+    }
+
+    func testStartRecordingWaitsForBluetoothRouteWhenItSwitchesTheDefaultInput() async {
+        let routeEvents = startBluetoothRecordingRouteEvents(defaultInputDeviceID: AudioDeviceID(7))
+
+        XCTAssertEqual(routeEvents, ["input:recording-start", "stabilize:recording-start"])
+    }
+
+    private func startBluetoothRecordingRouteEvents(defaultInputDeviceID: AudioDeviceID) -> [String] {
+        var routeEvents: [String] = []
+        let inputActivationGuard = FakeAudioInputDeviceActivator { call in
+            routeEvents.append("input:\(call.reason)")
+        }
+        let routeStabilizer = FakeBluetoothInputRouteStabilizer { _, reason in
+            routeEvents.append("stabilize:\(reason)")
+            return true
+        }
+        let service = AudioRecordingService(
+            inputActivationGuard: inputActivationGuard,
+            bluetoothInputRouteStabilizer: routeStabilizer,
+            defaultInputController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: defaultInputDeviceID)
+        )
+        service.hasMicrophonePermissionOverride = true
+        service.hasExplicitDeviceSelection = true
+        service.selectedDeviceID = AudioDeviceID(42)
+        service.selectedInputDeviceUsesBluetoothTransport = true
+        service.inputAvailabilityOverride = { _ in true }
+        service.startRecordingOverride = {}
+
+        XCTAssertNoThrow(try service.startRecording())
+        return routeEvents
+    }
+
     func testSelectedDeviceUsesBluetoothTransport_resolvesTransportFromSelectedUID() {
         let bluetoothDeviceID = AudioDeviceID(700)
         let transportResolver = FakeAudioDeviceTransportResolver(

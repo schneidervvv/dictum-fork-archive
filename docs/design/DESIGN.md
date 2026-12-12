@@ -361,7 +361,7 @@ Apps not covered use the global style. A per-app row wins over a group that cont
 1. **快捷键 Shortcuts.** `听写` [fn] · `翻译` [fn][左 ⇧] · `取消` [esc] (fixed) · `按住快捷键` popup (`按住说话，松开结束` / `不使用`) · `外接键盘` [右 ⌥] with a remove button, or an `添加备用快捷键` button when empty. Footer: `外接键盘没有 fn 键时，用这个备用快捷键听写。` Clicking a key cap enters recording: accent ring, caps dim, caption `按下新快捷键`; Esc or 3 s without input restores the old value. Conflicts show inline `这个快捷键已被“{app}”使用` in `danger`.
 2. **润色强度 Polish strength.** Three selectable option cards in a row: `轻度` (`去掉「嗯」「那个」等口头禅和重复的词，其余照原话`), `标准` (`说错后改口的，只留改正后的说法；分好段落和列表；语气按风格调整`, default), `重写` (`按风格把整段话重新组织成通顺的文字`). Below, a well with `你说：…` and `写出：…` for the selected level. What each level takes from the resolved style (§5.4): sign-off and extra instructions at every level; formality, tone and emoji at `标准` and `重写`, where `标准` adjusts word choice, tone and emoji inside the speaker's own sentence structure and `重写` may reorganize the wording. A sign-off the style asks for is always at the end of the inserted text: when the model leaves it out, dictum appends it.
 3. **翻译语言 Translation languages.** First row `说话语言` popup: `自动识别` plus every language the speech engine supports, default `中文（简体）`. Below it, `翻译成`: a reorderable target list with drag grips; the first row carries a `默认` badge; hover shows a remove button; last row `添加语言` (the spoken language is not offered as a target). Default list: `English`. Footer: `第一个是默认目标语言。拖动可以调整顺序，语音条上按这个顺序显示。`
-4. **声音 Sound.** `麦克风` with a 12-segment live level meter and device popup (`自动（{device}）`); `提示音` switch; `听写时暂停其他声音` switch.
+4. **声音 Sound.** `麦克风` with a 12-segment live level meter and device popup (`自动（{device}）`); `提示音` switch; `听写时暂停其他声音` switch; `无声提醒` row: a 140pt slider (2–15 s, step 1 s), the value (`5 秒` / `5 s`) at its right, then a switch. Default on at 5 s. When the switch is off, the slider is disabled and the value turns `textTertiary`. When on, the voice bar shows state 3a (§6.4).
 5. **历史与同步 History & Sync.** `同步到 iCloud Drive` switch with status underneath (`2 分钟前已同步 · 1,286 条`, or `已关闭`); `同步文件夹` path (`iCloud Drive › dictum`) with `更改…`; `保留历史` popup (永久 / 1 年 / 1 个月 / 1 周 / 24 小时 / 不保留, default 1 年); `保存录音` switch. Footer: `同步文件夹里只有文字，录音只保存在这台 Mac 上。` Turning sync off asks: `关闭同步后，这台 Mac 上的历史会保留，同步文件夹里的文件不会删除。` Shortening retention asks `将删除 {n} 条早于 {date} 的记录。`
 6. **应用 App.** `开机时启动`, `在 Dock 中显示`, `界面语言` popup (跟随系统 / 简体中文 / English), `高级设置` with an `打开 ↗` button that opens the TypeWhisper settings window.
 
@@ -386,6 +386,7 @@ Apps not covered use the global style. A per-app row wins over a group that cont
 | 声音 / 麦克风 / 自动（{device}） | Sound / Microphone / Automatic ({device}) |
 | 提示音 | Interaction sounds |
 | 听写时暂停其他声音 | Pause other audio while dictating |
+| 无声提醒 / {n} 秒 | Silence alert / {n} s |
 | 历史与同步 / 同步到 iCloud Drive | History & Sync / Sync to iCloud Drive |
 | {time}已同步 · {n} 条 / 已关闭 | Synced {time} · {n} records / Off |
 | 同步文件夹 / 更改… | Sync folder / Change… |
@@ -579,6 +580,7 @@ All states are in `voice-bar.html` ("全部状态"). The live demo at the top ru
 | 1 | Idle | nothing running | nothing | Fn pressed |
 | 2 | Preparing 准备中 | Fn pressed while the engine loads | spinner, `准备中` at 70% white, waveform already live, timer, cancel. Audio is already being captured (pre-roll buffer), nothing is lost. | engine ready → Listening |
 | 3 | Listening 聆听 | recording, no words yet | live dot, waveform, timer, cancel, done | first partial text → Listening with text |
+| 3a | Silence alert 无声提醒 | listening, the General → Sound → `无声提醒` switch is on, and for its seconds since capture became ready the input delivered only digital silence (the loudest buffer RMS is exactly 0, the same test as `麦克风只传来了静音`) | amber `mic.slash.fill` in place of the live dot, `5 秒内没有听到声音，请检查麦克风` in place of the waveform, timer, cancel, done; 460pt wide. Recording continues. The message goes to the error log once per recording. | first sound → Listening; Fn → Polishing; Esc → Cancelled |
 | 4 | Listening with text | partial results arrive | bar expands to 460pt with spring; committed text white, tail dimmed | Fn → Polishing; Esc → Cancelled |
 | 5 | Translating 翻译 | Fn + Left Shift | language chip replaces the live dot; purple-tinted waveform; Chinese streaming text | Fn → Translating (processing) |
 | 6 | Target menu | click chip | dark menu above the bar: target languages in Settings order with a check, separator, `编辑语言…`; recording continues | pick or click outside |
@@ -606,6 +608,7 @@ Transitions between states animate the container size with `spring` and cross-fa
 | 润色失败，已插入原文 · 重试 | Polishing failed. Original inserted. · Retry |
 | 翻译失败，已插入原话 · 重试 | Translation failed. What you said was inserted. · Retry |
 | 无法使用麦克风 · 打开设置 | Microphone unavailable · Open Settings |
+| {n} 秒内没有听到声音，请检查麦克风 | No sound in {n} s. Check your microphone. |
 | 没有听到声音 | Didn't hear anything |
 | 语音模型下载中 {p}% · 查看 | Downloading speech model {p}% · View |
 | 未连接 AI 模型，已插入原文 · 设置 | No AI model connected. Original inserted. · Settings |
@@ -614,7 +617,7 @@ Transitions between states animate the container size with `spring` and cross-fa
 
 ### 6.6 Data
 
-`DictationViewModel` state (`idle`, `recording`, `processing`, `inserting`, `error`) drives states 1–4, 7, 8, 10, 11. Partial text: `StreamingHandler`. Levels: `AudioRecordingService` meter. Insertion and the copy fallback: `TextInsertionService`. Cancel and restore: `DictationRecoveryAudioStore`, `DictationRecoveryViewModel`. Timer limits: new constants (warn at 480 s, stop at 540 s). Translation pair: the spoken language and the ordered target list from General → Translation languages; translation runs through the AI model chain with the resolved app style.
+`DictationViewModel` state (`idle`, `recording`, `processing`, `inserting`, `error`) drives states 1–4, 7, 8, 10, 11. Partial text: `StreamingHandler`. Levels: `AudioRecordingService` meter. Insertion and the copy fallback: `TextInsertionService`. Cancel and restore: `DictationRecoveryAudioStore`, `DictationRecoveryViewModel`. Timer limits: new constants (warn at 480 s, stop at 540 s). Translation pair: the spoken language and the ordered target list from General → Translation languages; translation runs through the AI model chain with the resolved app style. Silence alert (3a): `SilenceAlertWatch` in `DictationViewModel`, fed by `AudioRecordingService.peakRawAudioLevel`; the settings are `DictationViewModel.silenceAlertEnabled` and `silenceAlertSeconds`.
 
 ## 7. Menu bar 菜单栏 (`menu-bar.html`)
 

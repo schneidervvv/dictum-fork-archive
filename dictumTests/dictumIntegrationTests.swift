@@ -9591,8 +9591,8 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(outcome.engineCalls, 1)
     }
 
-    /// #1606: a dead or muted input used to stay unnoticed until the stop. The indicator now
-    /// warns once the running recording has delivered only digital silence for a second.
+    /// 无声提醒：输入就绪后满设定秒数仍然只有数字静音时提醒，录音继续；收到声音后提醒消失，
+    /// 错误记录只写一次。
     @MainActor
     func testRecordingWarnsWhileInputDeliversOnlyDigitalSilence() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
@@ -9605,12 +9605,21 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
         let context = try XCTUnwrap(dictationContext)
         let viewModel = context.dictationViewModel
+        let savedDefaults = [UserDefaultsKeys.silenceAlertEnabled, UserDefaultsKeys.silenceAlertSeconds]
+            .map { ($0, UserDefaults.standard.object(forKey: $0)) }
+        defer {
+            for (key, value) in savedDefaults {
+                if let value { UserDefaults.standard.set(value, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+            }
+        }
+        viewModel.silenceAlertEnabled = true
+        viewModel.silenceAlertSeconds = 5
         context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
         context.audioRecordingService.hasMicrophonePermissionOverride = true
         context.audioRecordingService.inputAvailabilityOverride = { _ in true }
         context.audioRecordingService.startRecordingOverride = {}
         context.audioRecordingService.stopRecordingOverride = { _ in [] }
-        let expectedWarning = String(localized: "No sound from the microphone. Is it muted?")
+        let expectedWarning = SilenceAlert.message(seconds: 5)
 
         let sessionID = viewModel.apiStartRecording()
         await viewModel.testingWaitForRecordingStart()
@@ -9618,26 +9627,78 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertTrue(viewModel.isRecordingInputReady)
         context.audioRecordingService.testingProcessConvertedSamples([Float](repeating: 0, count: 1_600))
 
-        viewModel.testingUpdateRecordingInputSilence(recordingDuration: 0.5)
+        let ready = Date()
+        viewModel.testingUpdateRecordingInputSilence(now: ready)
+        viewModel.testingUpdateRecordingInputSilence(now: ready.addingTimeInterval(4.9))
         XCTAssertFalse(viewModel.isRecordingInputSilent)
         XCTAssertNil(viewModel.silentInputWarningMessage)
 
-        viewModel.testingUpdateRecordingInputSilence(recordingDuration: 1.0)
+        viewModel.testingUpdateRecordingInputSilence(now: ready.addingTimeInterval(5))
         XCTAssertTrue(viewModel.isRecordingInputSilent)
         XCTAssertEqual(viewModel.silentInputWarningMessage, expectedWarning)
+        XCTAssertEqual(viewModel.indicatorWarningMessage, expectedWarning)
+        XCTAssertEqual(viewModel.state, .recording)
+        viewModel.testingUpdateRecordingInputSilence(now: ready.addingTimeInterval(6))
 
-        // Unmuting clears the warning for the rest of the recording.
+        // 收到声音后提醒消失，这次录音不再出现。
         context.audioRecordingService.testingProcessConvertedSamples([0, 0.0003, -0.0002])
-        viewModel.testingUpdateRecordingInputSilence(recordingDuration: 1.1)
+        viewModel.testingUpdateRecordingInputSilence(now: ready.addingTimeInterval(6.1))
         XCTAssertFalse(viewModel.isRecordingInputSilent)
         XCTAssertNil(viewModel.silentInputWarningMessage)
 
-        viewModel.testingUpdateRecordingInputSilence(recordingDuration: 30)
+        viewModel.testingUpdateRecordingInputSilence(now: ready.addingTimeInterval(30))
         XCTAssertNil(viewModel.silentInputWarningMessage)
+
+        let logged = ErrorLogService(appSupportDirectory: appSupportDirectory).entries
+            .filter { $0.message == expectedWarning }
+        XCTAssertEqual(logged.map(\.category), ["recording"])
 
         _ = viewModel.apiStopRecording()
         await Self.waitForDictationSessionToFinish(viewModel, id: sessionID)
         XCTAssertFalse(viewModel.isRecordingInputSilent)
+    }
+
+    @MainActor
+    func testSilenceAlertTurnedOffNeverWarns() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        var dictationContext: DictationContext?
+        defer {
+            dictationContext = nil
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
+        let context = try XCTUnwrap(dictationContext)
+        let viewModel = context.dictationViewModel
+        let savedEnabled = UserDefaults.standard.object(forKey: UserDefaultsKeys.silenceAlertEnabled)
+        defer {
+            if let savedEnabled {
+                UserDefaults.standard.set(savedEnabled, forKey: UserDefaultsKeys.silenceAlertEnabled)
+            } else {
+                UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.silenceAlertEnabled)
+            }
+        }
+        viewModel.silenceAlertEnabled = false
+        context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = {}
+        context.audioRecordingService.stopRecordingOverride = { _ in [] }
+
+        let sessionID = viewModel.apiStartRecording()
+        await viewModel.testingWaitForRecordingStart()
+        context.audioRecordingService.testingNotifyFirstRecordingAudioBuffer()
+        context.audioRecordingService.testingProcessConvertedSamples([Float](repeating: 0, count: 1_600))
+
+        let ready = Date()
+        viewModel.testingUpdateRecordingInputSilence(now: ready)
+        viewModel.testingUpdateRecordingInputSilence(now: ready.addingTimeInterval(20))
+        XCTAssertFalse(viewModel.isRecordingInputSilent)
+        XCTAssertNil(viewModel.indicatorWarningMessage)
+        XCTAssertTrue(ErrorLogService(appSupportDirectory: appSupportDirectory).entries.isEmpty)
+
+        _ = viewModel.apiStopRecording()
+        await Self.waitForDictationSessionToFinish(viewModel, id: sessionID)
     }
 
     @MainActor
@@ -9664,7 +9725,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         // A quiet room still has a noise floor of a few 16-bit steps.
         context.audioRecordingService.testingProcessConvertedSamples([0.0001, -0.0001, 0.00005])
 
-        viewModel.testingUpdateRecordingInputSilence(recordingDuration: 5)
+        let ready = Date()
+        viewModel.testingUpdateRecordingInputSilence(now: ready)
+        viewModel.testingUpdateRecordingInputSilence(now: ready.addingTimeInterval(20))
         XCTAssertFalse(viewModel.isRecordingInputSilent)
         XCTAssertNil(viewModel.silentInputWarningMessage)
 

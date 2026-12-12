@@ -19,6 +19,8 @@ enum UserDefaultsKeys {
     static let livePreviewEngineId = "livePreviewEngineId"
     static let preserveClipboard = "preserveClipboard"
     static let mediaPauseEnabled = "mediaPauseEnabled"
+    static let silenceAlertEnabled = "silenceAlertEnabled"
+    static let silenceAlertSeconds = "silenceAlertSeconds"
     static let dictationHotkeysPaused = "dictationHotkeysPaused"
     static let transcribeShortQuietClipsAggressively = "transcribeShortQuietClipsAggressively"
     static let microphoneBoostEnabled = "microphoneBoostEnabled"

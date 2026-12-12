@@ -18,6 +18,10 @@ struct SoundSection: View {
         return devices.displayName(for: device)
     }
 
+    private var silenceAlertSecondsText: String {
+        String(localized: "\(dictation.silenceAlertSeconds) s", table: "DictumShell")
+    }
+
     var body: some View {
         GroupedFormSection(title: "Sound", tableName: "Localizable") {
             GroupedFormRow {
@@ -48,6 +52,27 @@ struct SoundSection: View {
                     dictation.audioDuckingEnabled = enabled
                 }
             ))
+            GroupedFormRow(separated: true) {
+                Text("Silence alert", tableName: "DictumShell")
+                Spacer()
+                Slider(
+                    value: Binding(
+                        get: { Double(dictation.silenceAlertSeconds) },
+                        set: { dictation.silenceAlertSeconds = Int($0.rounded()) }
+                    ),
+                    in: Double(SilenceAlert.secondsRange.lowerBound)...Double(SilenceAlert.secondsRange.upperBound),
+                    step: 1
+                ) { Text("Silence alert", tableName: "DictumShell") }
+                    .labelsHidden().controlSize(.small).frame(width: 140)
+                    .disabled(!dictation.silenceAlertEnabled)
+                    .accessibilityValue(Text(silenceAlertSecondsText))
+                Text(verbatim: silenceAlertSecondsText)
+                    .monospacedDigit()
+                    .foregroundStyle(dictation.silenceAlertEnabled ? DictumTheme.textSecondary : DictumTheme.textTertiary)
+                    .frame(minWidth: 36, alignment: .trailing)
+                Toggle(isOn: $dictation.silenceAlertEnabled) { Text("Silence alert", tableName: "DictumShell") }
+                    .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+            }
             if let message = devices.selectedDeviceStatusMessage {
                 Text(message).font(DictumTheme.Typography.secondary).foregroundStyle(DictumTheme.danger).padding(10)
             }

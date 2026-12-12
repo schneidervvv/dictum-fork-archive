@@ -3647,6 +3647,12 @@ protocol AudioInputDeviceDefaultControlling: AnyObject {
 }
 
 final class CoreAudioInputDeviceDefaultController: AudioInputDeviceDefaultControlling {
+    private let writeDefaultInput: (AudioDeviceID) -> Bool
+
+    init(writeDefaultInput: @escaping (AudioDeviceID) -> Bool = CoreAudioInputDeviceDefaultController.writeSystemDefaultInput) {
+        self.writeDefaultInput = writeDefaultInput
+    }
+
     func defaultInputDeviceID() -> AudioDeviceID? {
         var deviceID = AudioDeviceID(0)
         var size = UInt32(MemoryLayout<AudioDeviceID>.size)
@@ -3670,6 +3676,10 @@ final class CoreAudioInputDeviceDefaultController: AudioInputDeviceDefaultContro
     }
 
     func setDefaultInputDeviceID(_ deviceID: AudioDeviceID) -> Bool {
+        writeDefaultInput(deviceID)
+    }
+
+    private static func writeSystemDefaultInput(_ deviceID: AudioDeviceID) -> Bool {
         var deviceID = deviceID
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDefaultInputDevice,

@@ -1243,6 +1243,44 @@ final class OpenAICompatiblePluginTests: XCTestCase {
         XCTAssertEqual(inceptionThinking["type"], "enabled")
     }
 
+    func testDeepSeekChatThinkingModeAndOutputLimit() async throws {
+        let host = try PluginTestHostServices()
+        let plugin = OpenAICompatiblePlugin()
+        plugin.activate(host: host)
+        let store = PluginHTTPClientSessionStore()
+        PluginHTTPClientTestHarness.configure { _ in
+            store.makeSession(outcomes: [
+                .success(
+                    Data(#"{"choices":[{"message":{"content":"小林，我今天下午四点到图书馆，你记得带上借书证。"},"finish_reason":"stop"}]}"#.utf8),
+                    Self.httpResponse(url: "https://api.deepseek.com/v1/chat/completions", statusCode: 200)
+                )
+            ])
+        }
+
+        let cases: [(String, String, Bool, String?)] = [
+            ("https://api.deepseek.com", "deepseek-flash", false, "disabled"),
+            ("https://API.DEEPSEEK.COM/v1", "deepseek-v4-pro", false, "disabled"),
+            ("https://api.deepseek.com", "deepseek-flash", true, "enabled"),
+            ("http://127.0.0.1:3425/v1", "deepseek/deepseek-flash", false, "disabled"),
+            ("http://127.0.0.1:3425/v1", "google/gemma-4-26b-a4b-it:free", false, nil),
+            ("https://openrouter.ai/api/v1", "deepseek/deepseek-flash", false, nil),
+        ]
+        for (url, model, enabled, expected) in cases {
+            plugin.setBaseURL(url)
+            plugin.setThinkingEnabled(enabled)
+            _ = try await plugin.process(
+                systemPrompt: "Edit a speech transcript.",
+                userText: "嗯那个小林我今天下午三点不对四点到图书馆你记得带上借书证",
+                model: model,
+                temperatureDirective: .custom(0.2)
+            )
+            let data = try XCTUnwrap(store.sessions.last?.requestedRequests.last?.httpBody)
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            XCTAssertEqual(body["thinking"] as? [String: String], expected.map { ["type": $0] }, "\(url) \(model)")
+            XCTAssertEqual(body["max_tokens"] as? Int, enabled ? 16_384 : 4096)
+        }
+    }
+
     func testResponsesModeUsesProfileURLAuthTimeoutAndOpenAIRequestShape() async throws {
         let host = try PluginTestHostServices(
             defaults: [

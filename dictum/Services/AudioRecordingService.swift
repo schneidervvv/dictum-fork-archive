@@ -599,6 +599,9 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         var prerollMilliseconds: Double = 0
         var readinessSignalPending = false
     }
+    /// Uptime at which the first freshly started engine of the current recording start was
+    /// running; 0 until then, and 0 when the recording reused a prepared input.
+    private let recordingEngineStartUptime = OSAllocatedUnfairLock(initialState: UInt64(0))
     /// Samples at the head of `sampleBuffer` that were captured before the recording request
     /// (the handed-off pre-roll). Guarded by `bufferLock`.
     private var prerollHeadSampleCount = 0
@@ -817,6 +820,18 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     /// from the pre-roll buffer. Zero when the pre-roll is off or was not armed.
     var lastPrerollMilliseconds: Double {
         prerollHandoffState.withLock { $0.prerollMilliseconds }
+    }
+
+    /// When the last recording start had a freshly started engine running. Nil when it
+    /// reused a prepared input.
+    var lastEngineStartUptimeNanoseconds: UInt64? {
+        let uptime = recordingEngineStartUptime.withLock { $0 }
+        return uptime == 0 ? nil : uptime
+    }
+
+    private func noteRecordingEngineStarted() {
+        let now = DispatchTime.now().uptimeNanoseconds
+        recordingEngineStartUptime.withLock { if $0 == 0 { $0 = now } }
     }
 
     /// Runs the preparation that the stop gate rejected, once the last stop has finished. It
@@ -2060,6 +2075,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         commitStart: @escaping () -> Bool
     ) throws {
         try throwIfRecordingStartCancelled(shouldCancel)
+        recordingEngineStartUptime.withLock { $0 = 0 }
         #if DEBUG
         if let url = DictumDebugAudioConfiguration.fileURL {
             try startAudioFileInput(url, requestUptimeNanoseconds: requestUptimeNanoseconds, commitStart: commitStart)
@@ -2991,6 +3007,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         let engineStartTime = CFAbsoluteTimeGetCurrent()
         do {
             try engine.start()
+            noteRecordingEngineStarted()
             armStartupConfigurationChangeGuard(for: engine, expectedTapFormat: configuredCapture.tapFormat)
             // Open the post-start quiescence window so configuration-change
             // notifications caused by our own AudioUnitSetProperty / start
@@ -3519,6 +3536,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         engineLock.withLock { debugAudioFileInput = input }
         setRecordingActive(true)
         input.start()
+        noteRecordingEngineStarted()
         logger.notice("Debug audio input started at real-time pace")
     }
     #endif

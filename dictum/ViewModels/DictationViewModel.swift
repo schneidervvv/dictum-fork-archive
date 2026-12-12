@@ -2565,7 +2565,11 @@ final class DictationViewModel: ObservableObject {
             to: audioStartCompletedTimestamp
         )
         let prerollMs = audioRecordingService.lastPrerollMilliseconds
-        updateLatencyTrace(sessionID: sessionID) { $0.prerollMs = prerollMs }
+        let engineStartUptimeNanoseconds = audioRecordingService.lastEngineStartUptimeNanoseconds
+        updateLatencyTrace(sessionID: sessionID) {
+            $0.prerollMs = prerollMs
+            $0.engineStartUptimeNanoseconds = engineStartUptimeNanoseconds
+        }
         promptPaletteHandler.hide()
         recentTranscriptionPaletteHandler.hide()
         modelManager.cancelAutoUnloadTimer()

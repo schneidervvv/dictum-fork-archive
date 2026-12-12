@@ -39,6 +39,9 @@ struct DictationLatencyTrace: Sendable, Equatable {
     /// fallback switched it, since that engine's state was not sampled.
     private(set) var engineReadyAtStart: Bool?
     private(set) var readinessEngine: String?
+    /// When the first audio engine of this recording started. For Bluetooth input the time
+    /// from here to `firstAudioBufferUptimeNanoseconds` is the system's headset profile switch.
+    var engineStartUptimeNanoseconds: UInt64?
     /// For Bluetooth input, when the stream was confirmed ready. Buffers staged before that
     /// are kept, but the start cue waits for readiness, so that is when dictation can begin.
     var firstAudioBufferUptimeNanoseconds: UInt64?
@@ -109,6 +112,10 @@ struct DictationLatencyTrace: Sendable, Equatable {
         }
     }
 
+    var requestToEngineStartMs: Double? {
+        Self.milliseconds(from: requestUptimeNanoseconds, to: engineStartUptimeNanoseconds)
+    }
+
     var requestToFirstAudioBufferMs: Double? {
         Self.milliseconds(from: requestUptimeNanoseconds, to: firstAudioBufferUptimeNanoseconds)
     }
@@ -140,6 +147,7 @@ struct DictationLatencyTrace: Sendable, Equatable {
             "failed=\(failed)",
             "engineReadyAtStart=\(flag(engineReadyAtStart))",
             "inputTransport=\(inputTransport ?? "nil")",
+            "requestToEngineStartMs=\(ms(requestToEngineStartMs))",
             "requestToFirstAudioBufferMs=\(ms(requestToFirstAudioBufferMs))",
             "prerollMs=\(ms(prerollMs))",
             "recordingSeconds=\(recordingSeconds.map { String(format: "%.2f", $0) } ?? "nil")",

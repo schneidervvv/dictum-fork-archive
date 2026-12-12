@@ -14354,6 +14354,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         }
         let audioFileService = AudioFileService()
         let audioRecordingService = AudioRecordingService(
+            inputActivationGuard: AudioInputDeviceActivationGuard(
+                controller: APIFakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+            ),
             bluetoothInputRouteStabilizer: audioRecordingBluetoothInputRouteStabilizer,
             defaultInputController: APIFakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil),
             inputTransportResolver: FakeAudioDeviceTransportResolver(transports: [:])
@@ -14658,7 +14661,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         audioDeviceSelectionEngineValidator: AudioInputSelectionEngineValidating = AVAudioInputSelectionEngineValidator(),
         audioDeviceDefaultInputController: AudioInputDeviceDefaultControlling = APIFakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil),
         audioRecordingBluetoothInputRouteStabilizer: BluetoothInputRouteStabilizing = CoreAudioBluetoothInputRouteStabilizer(),
-        audioRecordingInputActivator: AudioInputDeviceActivating = AudioInputDeviceActivationGuard(),
+        audioRecordingInputActivator: AudioInputDeviceActivating = AudioInputDeviceActivationGuard(
+            controller: APIFakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        ),
         audioRecordingRecoveryAudioStore: DictationRecoveryAudioStore = DictationRecoveryAudioStore(),
         workflowTextProcessingService: WorkflowTextProcessingService? = nil,
         transcriptionDeadline: TimeInterval? = nil,

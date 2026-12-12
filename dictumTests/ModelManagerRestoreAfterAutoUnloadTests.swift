@@ -320,6 +320,35 @@ final class ModelManagerRestoreAfterAutoUnloadTests: XCTestCase {
         XCTAssertEqual(plugin.restoreCount, 0, "the override keeps its on-demand load path")
     }
 
+    func testDictationPrewarmFollowsModelOverrideChosenAfterTheRequest() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        defer { TestSupport.remove(appSupportDirectory) }
+
+        let plugin = RestoreAfterUnloadMockPlugin(
+            configured: true,
+            restoreResult: .succeedAfter(.milliseconds(0)),
+            publishesActivitySynchronously: true
+        )
+        let modelManager = installPlugin(plugin, appSupportDirectory: appSupportDirectory)
+        modelManager.setPluginRestoreWaitConfigurationForTesting(
+            initialAttempts: 2,
+            busyAttempts: 200,
+            pollInterval: .milliseconds(20)
+        )
+        modelManager.setDictationModelLoadingRevealDelayForTesting(.zero)
+        defer { modelManager.endDictationModelPrewarm() }
+
+        // 按键时预热默认模型；录音开始后匹配到的工作流把同一个引擎换成另一个模型。
+        modelManager.beginDictationModelPrewarm()
+        modelManager.beginDictationModelPrewarm(cloudModelOverride: "large")
+
+        plugin.setModelSwitchInFlight(true)
+        try await waitUntil { modelManager.isDictationModelLoading }
+
+        plugin.setModelSwitchInFlight(false)
+        try await waitUntil { !modelManager.isDictationModelLoading }
+    }
+
     func testDictationPrewarmDoesNotReportLoadingForLoadedEngine() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         defer { TestSupport.remove(appSupportDirectory) }

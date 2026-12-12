@@ -4,6 +4,11 @@ struct SoundSection: View {
     @ObservedObject private var devices = ServiceContainer.shared.audioDeviceService
     @ObservedObject private var dictation = DictationViewModel.shared
     @ObservedObject private var audio = ServiceContainer.shared.audioRecordingService
+    @AppStorage(UserDefaultsKeys.airPodsInstantStartEnabled) private var fasterBluetoothStart = false
+
+    static func showsFasterBluetoothStart(_ devices: AudioDeviceService) -> Bool {
+        devices.resolvedRecordingInputSelection().usesBluetoothTransport
+    }
 
     private var level: Float { audio.isRecording ? audio.audioLevel : devices.previewAudioLevel }
 
@@ -42,6 +47,21 @@ struct SoundSection: View {
                     ForEach(devices.inputDevices) { device in
                         Text(devices.displayName(for: device)).tag(Optional(device.uid))
                     }
+                }
+            }
+            if Self.showsFasterBluetoothStart(devices) {
+                GroupedFormRow(separated: true) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Faster Bluetooth start", tableName: "DictumShell")
+                        Text("Keeps the Bluetooth microphone active between dictations. Audio between dictations is discarded. This shows the orange microphone indicator, uses more battery, and keeps headset audio in call-quality mode.", tableName: "DictumShell")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle(isOn: $fasterBluetoothStart) { Text("Faster Bluetooth start", tableName: "DictumShell") }
+                        .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                }
+                .onChange(of: fasterBluetoothStart) { _, _ in
+                    audio.handleBluetoothInstantStartPreferenceChange()
                 }
             }
             GroupedFormToggle(title: "Interaction sounds", isOn: $dictation.soundFeedbackEnabled, tableName: "DictumShell")

@@ -738,7 +738,7 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
             deviceID: preferredDeviceID,
             usesBluetoothTransport: usesBluetoothPreviewInput,
             reason: "preview-start"
-        ) else {
+        ) != nil else {
             outputVolumeGuard.restoreIfRaised(reason: "preview-start-input-activation-failed")
             outputVolumeGuard.clear()
             previewError = .routingConflict
@@ -2022,7 +2022,7 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
             deviceID: deviceID,
             usesBluetoothTransport: usesBluetoothInput,
             reason: "selection-validation"
-        ) else {
+        ) != nil else {
             throw SelectedInputDeviceError.routingConflict
         }
         defer {
@@ -3690,10 +3690,19 @@ final class CoreAudioInputDeviceDefaultController: AudioInputDeviceDefaultContro
     }
 }
 
+/// What an input activation did to the system default input.
+enum AudioInputActivation: Equatable {
+    case defaultUnchanged
+    /// The default input was switched to the device, so its route needs time to settle.
+    case switchedDefault
+}
+
 protocol AudioInputDeviceActivating: AnyObject {
+    /// Returns nil when the device could not be activated.
     @discardableResult
-    func activate(deviceID: AudioDeviceID, reason: String) -> Bool
+    func activate(deviceID: AudioDeviceID, reason: String) -> AudioInputActivation?
     func restore(reason: String)
+    func isDefaultInput(_ deviceID: AudioDeviceID) -> Bool
 }
 
 extension AudioInputDeviceActivating {
@@ -3702,9 +3711,9 @@ extension AudioInputDeviceActivating {
         deviceID: AudioDeviceID?,
         usesBluetoothTransport: Bool,
         reason: String
-    ) -> Bool {
-        guard usesBluetoothTransport else { return true }
-        guard let deviceID else { return false }
+    ) -> AudioInputActivation? {
+        guard usesBluetoothTransport else { return .defaultUnchanged }
+        guard let deviceID else { return nil }
         return activate(deviceID: deviceID, reason: reason)
     }
 }
@@ -3725,18 +3734,19 @@ final class AudioInputDeviceActivationGuard: AudioInputDeviceActivating, @unchec
     }
 
     @discardableResult
-    func activate(deviceID: AudioDeviceID, reason: String) -> Bool {
+    func activate(deviceID: AudioDeviceID, reason: String) -> AudioInputActivation? {
         lock.lock()
         if var currentActivation = activation {
             guard currentActivation.deviceID == deviceID else {
                 lock.unlock()
                 deviceHelperLogger.warning("Cannot activate input device \(deviceID) for \(reason, privacy: .public); \(currentActivation.deviceID) is already active")
-                return false
+                return nil
             }
             currentActivation.retainCount += 1
             activation = currentActivation
             lock.unlock()
-            return true
+            // 加入已有激活时报告那次激活是否切换过默认输入，切换后的线路可能仍未稳定。
+            return currentActivation.previousDeviceID == nil ? .defaultUnchanged : .switchedDefault
         }
         lock.unlock()
 
@@ -3746,18 +3756,22 @@ final class AudioInputDeviceActivationGuard: AudioInputDeviceActivating, @unchec
                 activation = Activation(deviceID: deviceID, previousDeviceID: nil, retainCount: 1)
             }
             deviceHelperLogger.info("Default input already matches Bluetooth input \(deviceID) for \(reason, privacy: .public)")
-            return true
+            return .defaultUnchanged
         }
 
         guard controller.setDefaultInputDeviceID(deviceID) else {
-            return false
+            return nil
         }
 
         lock.withLock {
             activation = Activation(deviceID: deviceID, previousDeviceID: previousDeviceID, retainCount: 1)
         }
         deviceHelperLogger.info("Temporarily activated input device \(deviceID) for \(reason, privacy: .public)")
-        return true
+        return .switchedDefault
+    }
+
+    func isDefaultInput(_ deviceID: AudioDeviceID) -> Bool {
+        controller.defaultInputDeviceID() == deviceID
     }
 
     func restore(reason: String) {

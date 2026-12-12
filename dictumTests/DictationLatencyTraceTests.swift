@@ -25,6 +25,16 @@ final class DictationLatencyTraceTests: XCTestCase {
         XCTAssertNil(trace.stopToVerifiedInsertionMs)
     }
 
+    func testEngineStartSplitsTheWaitForTheFirstAudioBuffer() {
+        var trace = trace()
+        XCTAssertNil(trace.requestToEngineStartMs)
+        XCTAssertTrue(trace.logDescription.contains("requestToEngineStartMs=nil"))
+
+        trace.engineStartUptimeNanoseconds = 1_030_000_000
+        XCTAssertEqual(trace.requestToEngineStartMs, 30)
+        XCTAssertTrue(trace.logDescription.contains("requestToEngineStartMs=30.0, requestToFirstAudioBufferMs=80.0"))
+    }
+
     func testPrerollDefaultsToZeroAndIsLogged() {
         var trace = trace()
 

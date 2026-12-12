@@ -1690,6 +1690,40 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         XCTAssertTrue(selection.usesBluetoothTransport)
     }
 
+    func testSoundSectionShowsFasterBluetoothStartOnlyForBluetoothMicrophone() throws {
+        UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.selectedInputDeviceUID)
+        UserDefaults.standard.set(
+            try JSONEncoder().encode([
+                AudioInputDevicePriorityItem(uid: "missing-primary", name: "Desk Mic")
+            ]),
+            forKey: UserDefaultsKeys.inputDevicePriorityList
+        )
+        let bluetoothDeviceID = AudioDeviceID(706)
+        let builtInDeviceID = AudioDeviceID(707)
+        let controller = FakeAudioInputDeviceDefaultController(defaultInputDeviceID: bluetoothDeviceID)
+        let service = AudioDeviceService(
+            initialInputDevices: [
+                AudioInputDevice(deviceID: bluetoothDeviceID, name: "AirPods Pro", uid: "airpods-input"),
+                AudioInputDevice(deviceID: builtInDeviceID, name: "MacBook Microphone", uid: "BuiltInMicrophoneDevice")
+            ],
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    bluetoothDeviceID: kAudioDeviceTransportTypeBluetooth,
+                    builtInDeviceID: kAudioDeviceTransportTypeBuiltIn
+                ]
+            ),
+            clamshellStateProvider: FakeClamshellStateProvider(lidClosed: false),
+            defaultInputDeviceController: controller
+        )
+
+        XCTAssertTrue(SoundSection.showsFasterBluetoothStart(service))
+
+        controller.defaultInputDevice = builtInDeviceID
+        XCTAssertFalse(SoundSection.showsFasterBluetoothStart(service))
+    }
+
     func testResolvedRecordingInputSelectionKeepsBuiltInSystemDefaultOnDefaultRouteWhenLidIsOpen() {
         let builtInDeviceID = AudioDeviceID(703)
         let service = AudioDeviceService(
@@ -2913,6 +2947,7 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
         let inputActivationGuard = FakeAudioInputDeviceActivator { call in
             routeEvents.append("input:\(call.reason)")
         }
+        inputActivationGuard.activation = .switchedDefault
         let routeStabilizer = FakeBluetoothInputRouteStabilizer { inputDeviceID, reason in
             XCTAssertEqual(inputDeviceID, AudioDeviceID(42))
             XCTAssertEqual(reason, "recording-start")
@@ -2952,6 +2987,7 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
         let inputActivationGuard = FakeAudioInputDeviceActivator { call in
             routeEvents.append("input:\(call.reason)")
         }
+        inputActivationGuard.activation = .switchedDefault
         let routeStabilizer = FakeBluetoothInputRouteStabilizer { inputDeviceID, reason in
             XCTAssertEqual(inputDeviceID, AudioDeviceID(42))
             XCTAssertEqual(reason, "recording-start")
@@ -2984,6 +3020,73 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
             .init(deviceID: AudioDeviceID(42), reason: "recording-start")
         ])
         XCTAssertEqual(inputActivationGuard.restoreCalls, ["recording-stop-override"])
+    }
+
+    func testStartRecordingSkipsBluetoothRouteWaitWhenInputIsAlreadyTheDefault() async {
+        let controller = FakeAudioInputDeviceDefaultController(defaultInputDeviceID: AudioDeviceID(42))
+
+        let start = startBluetoothRecording(defaultInputController: controller)
+
+        XCTAssertNil(start.error)
+        XCTAssertTrue(start.service.isRecording)
+        XCTAssertEqual(start.stabilizedReasons, [])
+        XCTAssertEqual(controller.setCalls, [])
+    }
+
+    func testStartRecordingWaitsForBluetoothRouteWhenItSwitchesTheDefaultInput() async {
+        let controller = FakeAudioInputDeviceDefaultController(defaultInputDeviceID: AudioDeviceID(7))
+
+        let start = startBluetoothRecording(defaultInputController: controller)
+
+        XCTAssertNil(start.error)
+        XCTAssertTrue(start.service.isRecording)
+        XCTAssertEqual(start.stabilizedReasons, ["recording-start"])
+        XCTAssertEqual(controller.setCalls, [AudioDeviceID(42)])
+    }
+
+    func testStartRecordingRefusesBluetoothInputWhenAnotherAppTakesTheDefaultDuringStart() async {
+        // 第一次读取时默认输入还是耳机，随后另一个应用把默认输入换成了 7。
+        let controller = FakeAudioInputDeviceDefaultController(defaultInputDeviceID: AudioDeviceID(42))
+        controller.afterRead = { controller in
+            controller.afterRead = nil
+            controller.defaultInputDevice = AudioDeviceID(7)
+        }
+
+        let start = startBluetoothRecording(defaultInputController: controller)
+
+        guard case .audioRoutingConflict = start.error as? AudioRecordingService.AudioRecordingError else {
+            return XCTFail("expected audioRoutingConflict, got \(String(describing: start.error))")
+        }
+        XCTAssertFalse(start.service.isRecording)
+    }
+
+    private func startBluetoothRecording(
+        defaultInputController: FakeAudioInputDeviceDefaultController
+    ) -> (service: AudioRecordingService, stabilizedReasons: [String], error: Error?) {
+        var stabilizedReasons: [String] = []
+        let routeStabilizer = FakeBluetoothInputRouteStabilizer { _, reason in
+            stabilizedReasons.append(reason)
+            return true
+        }
+        let service = AudioRecordingService(
+            inputActivationGuard: AudioInputDeviceActivationGuard(controller: defaultInputController),
+            bluetoothInputRouteStabilizer: routeStabilizer,
+            defaultInputController: defaultInputController
+        )
+        service.hasMicrophonePermissionOverride = true
+        service.hasExplicitDeviceSelection = true
+        service.selectedDeviceID = AudioDeviceID(42)
+        service.selectedInputDeviceUsesBluetoothTransport = true
+        service.inputAvailabilityOverride = { _ in true }
+        service.startRecordingOverride = {}
+
+        var startError: Error?
+        do {
+            try service.startRecording()
+        } catch {
+            startError = error
+        }
+        return (service, stabilizedReasons, startError)
     }
 
     func testSelectedDeviceUsesBluetoothTransport_resolvesTransportFromSelectedUID() {
@@ -3179,10 +3282,10 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
             hasExplicitDeviceSelection: true,
             usesBluetoothTransport: true
         )
-        XCTAssertTrue(activation.activate(deviceID: 2, reason: "preparation"))
+        XCTAssertEqual(activation.activate(deviceID: 2, reason: "preparation"), .switchedDefault)
 
         for _ in 0..<3 {
-            XCTAssertTrue(activation.activate(deviceID: 2, reason: "recording-start"))
+            XCTAssertEqual(activation.activate(deviceID: 2, reason: "recording-start"), .switchedDefault)
             XCTAssertTrue(service.testingClaimPreparedBluetoothInput(RunningAudioEngine(), deviceID: 2))
             XCTAssertEqual(controller.setCalls, [2])
             service.testingSetAudioEngine(nil)
@@ -3190,7 +3293,7 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
 
         activation.restore(reason: "preparation-invalidated")
         XCTAssertEqual(controller.setCalls, [2, 1])
-        XCTAssertTrue(activation.activate(deviceID: 3, reason: "different-input"))
+        XCTAssertEqual(activation.activate(deviceID: 3, reason: "different-input"), .switchedDefault)
         activation.restore(reason: "test-finished")
     }
 
@@ -3502,7 +3605,7 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
         )
         service.engineTeardownOverride = { _ in }
         service.testingSetAudioEngine(RunningAudioEngine())
-        XCTAssertTrue(activation.activate(deviceID: bluetoothDeviceID, reason: "recording-start"))
+        XCTAssertEqual(activation.activate(deviceID: bluetoothDeviceID, reason: "recording-start"), .switchedDefault)
 
         let stopTask = Task {
             await service.stopRecording(
@@ -4110,11 +4213,11 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
     func testInputActivatorActivateIfNeededPinsBluetoothInput() {
         let inputActivationGuard = FakeAudioInputDeviceActivator()
 
-        XCTAssertTrue(inputActivationGuard.activateIfNeeded(
+        XCTAssertEqual(inputActivationGuard.activateIfNeeded(
             deviceID: AudioDeviceID(720),
             usesBluetoothTransport: true,
             reason: "recording-start"
-        ))
+        ), .switchedDefault)
 
         XCTAssertEqual(inputActivationGuard.activateCalls, [
             .init(deviceID: AudioDeviceID(720), reason: "recording-start")
@@ -4124,11 +4227,11 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
     func testInputActivatorActivateIfNeededSkipsNonBluetoothInput() {
         let inputActivationGuard = FakeAudioInputDeviceActivator()
 
-        XCTAssertTrue(inputActivationGuard.activateIfNeeded(
+        XCTAssertEqual(inputActivationGuard.activateIfNeeded(
             deviceID: AudioDeviceID(721),
             usesBluetoothTransport: false,
             reason: "recording-start"
-        ))
+        ), .defaultUnchanged)
 
         XCTAssertTrue(inputActivationGuard.activateCalls.isEmpty)
     }
@@ -4136,7 +4239,7 @@ final class AudioRecordingServiceSelectedDeviceTests: XCTestCase {
     func testInputActivatorActivateIfNeededFailsWhenBluetoothDeviceIsMissing() {
         let inputActivationGuard = FakeAudioInputDeviceActivator()
 
-        XCTAssertFalse(inputActivationGuard.activateIfNeeded(
+        XCTAssertNil(inputActivationGuard.activateIfNeeded(
             deviceID: nil,
             usesBluetoothTransport: true,
             reason: "recording-start"
@@ -5530,7 +5633,7 @@ final class AudioOutputVolumeGuardTests: XCTestCase {
         let controller = FakeAudioInputDeviceDefaultController(defaultInputDeviceID: AudioDeviceID(1))
         let guardService = AudioInputDeviceActivationGuard(controller: controller)
 
-        XCTAssertTrue(guardService.activate(deviceID: AudioDeviceID(2), reason: "test"))
+        XCTAssertEqual(guardService.activate(deviceID: AudioDeviceID(2), reason: "test"), .switchedDefault)
         guardService.restore(reason: "test")
 
         XCTAssertEqual(controller.setCalls, [AudioDeviceID(2), AudioDeviceID(1)])
@@ -5541,8 +5644,8 @@ final class AudioOutputVolumeGuardTests: XCTestCase {
         let controller = FakeAudioInputDeviceDefaultController(defaultInputDeviceID: AudioDeviceID(1))
         let guardService = AudioInputDeviceActivationGuard(controller: controller)
 
-        XCTAssertTrue(guardService.activate(deviceID: AudioDeviceID(2), reason: "preview-start"))
-        XCTAssertTrue(guardService.activate(deviceID: AudioDeviceID(2), reason: "recording-start"))
+        XCTAssertEqual(guardService.activate(deviceID: AudioDeviceID(2), reason: "preview-start"), .switchedDefault)
+        XCTAssertEqual(guardService.activate(deviceID: AudioDeviceID(2), reason: "recording-start"), .switchedDefault)
         guardService.restore(reason: "preview-stop")
 
         XCTAssertEqual(controller.setCalls, [AudioDeviceID(2)])
@@ -5558,12 +5661,30 @@ final class AudioOutputVolumeGuardTests: XCTestCase {
         let controller = FakeAudioInputDeviceDefaultController(defaultInputDeviceID: AudioDeviceID(1))
         let guardService = AudioInputDeviceActivationGuard(controller: controller)
 
-        XCTAssertTrue(guardService.activate(deviceID: AudioDeviceID(2), reason: "recording-start"))
+        XCTAssertEqual(guardService.activate(deviceID: AudioDeviceID(2), reason: "recording-start"), .switchedDefault)
         controller.defaultInputDevice = AudioDeviceID(3)
         guardService.restore(reason: "recording-stop")
 
         XCTAssertEqual(controller.setCalls, [AudioDeviceID(2)])
         XCTAssertEqual(controller.defaultInputDeviceID(), AudioDeviceID(3))
+    }
+
+    func testInputActivationGuardReportsWhetherTheDefaultInputWasSwitched() {
+        let controller = FakeAudioInputDeviceDefaultController(defaultInputDeviceID: AudioDeviceID(2))
+        let guardService = AudioInputDeviceActivationGuard(controller: controller)
+
+        XCTAssertEqual(guardService.activate(deviceID: AudioDeviceID(2), reason: "preview-start"), .defaultUnchanged)
+        XCTAssertEqual(guardService.activate(deviceID: AudioDeviceID(2), reason: "recording-start"), .defaultUnchanged)
+        XCTAssertTrue(guardService.isDefaultInput(AudioDeviceID(2)))
+        guardService.restore(reason: "preview-stop")
+        guardService.restore(reason: "recording-stop")
+        XCTAssertEqual(controller.setCalls, [])
+
+        controller.defaultInputDevice = AudioDeviceID(1)
+        XCTAssertFalse(guardService.isDefaultInput(AudioDeviceID(2)))
+        XCTAssertEqual(guardService.activate(deviceID: AudioDeviceID(2), reason: "recording-start"), .switchedDefault)
+        XCTAssertTrue(guardService.isDefaultInput(AudioDeviceID(2)))
+        guardService.restore(reason: "recording-stop")
     }
 
     func testRestoreIfRaisedRestoresCurrentOutputToCapturedUserVolume() {
@@ -6206,7 +6327,7 @@ private final class FakeAudioInputDeviceActivator: AudioInputDeviceActivating {
         let reason: String
     }
 
-    var shouldActivate = true
+    var activation: AudioInputActivation? = .switchedDefault
     private let onActivate: ((ActivateCall) -> Void)?
     private(set) var activateCalls: [ActivateCall] = []
     private(set) var restoreCalls: [String] = []
@@ -6215,20 +6336,26 @@ private final class FakeAudioInputDeviceActivator: AudioInputDeviceActivating {
         self.onActivate = onActivate
     }
 
-    func activate(deviceID: AudioDeviceID, reason: String) -> Bool {
+    func activate(deviceID: AudioDeviceID, reason: String) -> AudioInputActivation? {
         let call = ActivateCall(deviceID: deviceID, reason: reason)
         activateCalls.append(call)
         onActivate?(call)
-        return shouldActivate
+        return activation
     }
 
     func restore(reason: String) {
         restoreCalls.append(reason)
     }
+
+    func isDefaultInput(_ deviceID: AudioDeviceID) -> Bool {
+        activateCalls.last?.deviceID == deviceID
+    }
 }
 
 private final class FakeAudioInputDeviceDefaultController: AudioInputDeviceDefaultControlling {
     var defaultInputDevice: AudioDeviceID?
+    /// Runs after each read, for example to switch the default the way another app does.
+    var afterRead: ((FakeAudioInputDeviceDefaultController) -> Void)?
     private(set) var setCalls: [AudioDeviceID] = []
 
     init(defaultInputDeviceID: AudioDeviceID?) {
@@ -6236,7 +6363,8 @@ private final class FakeAudioInputDeviceDefaultController: AudioInputDeviceDefau
     }
 
     func defaultInputDeviceID() -> AudioDeviceID? {
-        defaultInputDevice
+        defer { afterRead?(self) }
+        return defaultInputDevice
     }
 
     func setDefaultInputDeviceID(_ deviceID: AudioDeviceID) -> Bool {

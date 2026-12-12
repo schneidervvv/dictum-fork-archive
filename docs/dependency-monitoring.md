@@ -1,8 +1,8 @@
 # Dependency monitoring
 
-Dependabot checks Swift and release-tool Python dependencies weekly. Its configuration also retains the GitHub Actions ecosystem. Each ecosystem permits three open version-update PRs and groups minor and patch updates. Major upgrades require a compatibility review.
+Dependabot checks Swift dependencies weekly. Its configuration also retains the GitHub Actions ecosystem. Each ecosystem permits three open version-update PRs and groups minor and patch updates. Major upgrades require a compatibility review.
 
-`scripts/dependency_coverage.rb check` verifies the tracked dependency inventory and Dependabot configuration. The inventory contains the app and SDK Swift lockfiles, the SDK package, the Xcode project, and `.github/release-tools/requirements.txt`.
+`scripts/dependency_coverage.rb check` verifies the tracked dependency inventory and Dependabot configuration. The inventory contains the app and SDK Swift lockfiles, the SDK package, and the Xcode project.
 
 ```sh
 ruby scripts/dependency_coverage.rb check

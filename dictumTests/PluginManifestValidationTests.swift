@@ -339,8 +339,8 @@ final class PluginManifestValidationTests: XCTestCase {
     }
     @MainActor
     func testBundledPluginsLoadWithIndependentHostVersion() throws {
-        XCTAssertEqual(AppConstants.appVersion, "0.1.0")
-        XCTAssertEqual(AppConstants.buildVersion, "1")
+        XCTAssertEqual(AppConstants.appVersion, "0.1.1")
+        XCTAssertEqual(AppConstants.buildVersion, "2")
         XCTAssertEqual(AppConstants.pluginHostVersion, "1.8.0")
         XCTAssertEqual(PluginVersion.compare(AppConstants.appVersion, AppConstants.pluginHostVersion), .orderedAscending)
         let directory = try TestSupport.makeTemporaryDirectory()

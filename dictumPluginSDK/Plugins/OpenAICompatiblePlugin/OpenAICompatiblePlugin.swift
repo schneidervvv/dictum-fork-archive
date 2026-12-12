@@ -1640,12 +1640,19 @@ final class OpenAICompatiblePlugin: NSObject,
                 ["role": "user", "content": userText],
             ],
         ]
-        requestBody[outputTokenParameter.rawValue] = 4096
+        // DeepSeek 默认开启思考，推理和正文共用输出上限。
+        let host = url.host?.lowercased()
+        let isMagpieDeepSeek = (host == "127.0.0.1" || host == "localhost")
+            && url.port == 3425 && model.hasPrefix("deepseek/")
+        let isDeepSeek = host == "api.deepseek.com" || isMagpieDeepSeek
+        // DeepSeek 使用其文档中的默认上限：关闭思考 8K，开启思考 64K。
+        let maxTokens = isDeepSeek ? (thinkingEnabled ? 65_536 : 8192) : 4096
+        requestBody[outputTokenParameter.rawValue] = maxTokens
         if let temperature {
             requestBody["temperature"] = temperature
         }
-        if thinkingEnabled {
-            requestBody["thinking"] = ["type": "enabled"]
+        if isDeepSeek || thinkingEnabled {
+            requestBody["thinking"] = ["type": thinkingEnabled ? "enabled" : "disabled"]
         }
 
         var request = URLRequest(url: url)
@@ -1683,7 +1690,7 @@ final class OpenAICompatiblePlugin: NSObject,
 
         // A reply stopped at max_tokens is incomplete; fail instead of returning it.
         if (first["finish_reason"] as? String) == "length" {
-            throw PluginChatError.apiError("The reply was cut off at the output token limit (4096 tokens), so the text is incomplete.")
+            throw PluginChatError.apiError("The reply was cut off at the output token limit (\(maxTokens) tokens), so the text is incomplete.")
         }
 
         // Reasoning models return `content: null` or typed parts for an empty
@@ -2808,7 +2815,7 @@ private struct OpenAICompatibleSettingsView: View {
                 reloadProfiles(selecting: selectedProfile.id, preserveInputs: true)
             }
 
-            Text("Adds the nonstandard Chat Completions thinking field only when enabled. Leave off unless your provider documents support.", bundle: bundle)
+            Text("Sends the nonstandard Chat Completions thinking field when enabled. DeepSeek models always receive an explicit on or off value. Leave off unless your provider documents support.", bundle: bundle)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

@@ -40,6 +40,12 @@ final class VoiceBarStateTests: XCTestCase {
         XCTAssertEqual(VoiceBarState.derive(input), .modelFailed("Download failed"))
         input.model = nil
         input.activity = .recording
+        input.confirmedText = ""
+        input.targetMenuOpen = false
+        input.silenceWarning = "No sound in 5 s. Check your microphone."
+        XCTAssertEqual(VoiceBarState.derive(input), .silentInput("No sound in 5 s. Check your microphone."))
+        input.silenceWarning = nil
+        XCTAssertEqual(VoiceBarState.derive(input), .listening)
         input.duration = 498
         XCTAssertEqual(VoiceBarState.derive(input), .countdown(seconds: 42))
         input.duration = 541

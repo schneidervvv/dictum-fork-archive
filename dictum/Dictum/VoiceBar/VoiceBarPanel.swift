@@ -121,6 +121,7 @@ final class VoiceBarPresentation: ObservableObject {
         input.cancellationRemaining = vm.state == .inserting ? vm.cancelledRecordingDeadline?.timeIntervalSinceNow : nil
         input.translation = vm.sessionMode == .translation
         input.targetMenuOpen = targetMenuOpen
+        input.silenceWarning = vm.silentInputWarningMessage
         if vm.state == .idle, let notice = vm.modelNotice {
             switch notice {
             case .downloading(let progress): input.model = .downloading(progress)
@@ -422,7 +423,7 @@ private extension VoiceBarState {
         switch self {
         case .inserted, .cancelled, .noSpeech: 220
         case .listening: 300
-        case .translating, .targetMenu, .failure: 460
+        case .translating, .targetMenu, .failure, .silentInput: 460
         default: 390
         }
     }
@@ -536,9 +537,14 @@ struct VoiceBarView: View {
             waveformOrCancelHint
             Text(verbatim: timerText).font(.system(size: 13, design: .rounded)).monospacedDigit().lineLimit(1).fixedSize().foregroundStyle(timerColor)
             cancel
-            Button { _ = DictationViewModel.shared.apiStopRecording() } label: {
-                Image(systemName: "checkmark").foregroundStyle(.black).frame(width: 30, height: 30).background(.white, in: Circle())
-            }.buttonStyle(.plain).accessibilityLabel(Text("Done", tableName: "DictumHome")).help("fn")
+            done
+        case .silentInput(let message):
+            Image(systemName: "mic.slash.fill").foregroundStyle(DictumTheme.warning)
+            if model.showsCancelHint { cancelHint } else { Text(verbatim: message).font(.system(size: 12.5)).lineLimit(1).minimumScaleFactor(0.85) }
+            Spacer()
+            Text(verbatim: timerText).font(.system(size: 13, design: .rounded)).monospacedDigit().lineLimit(1).fixedSize().foregroundStyle(timerColor)
+            cancel
+            done
         case .polishing(let translating):
             TimelineView(.animation(minimumInterval: 0.055, paused: reduceMotion)) { timeline in
                 HStack(spacing: 4) {
@@ -657,6 +663,11 @@ struct VoiceBarView: View {
         Button { DictationViewModel.shared.cancelFromVoiceBar() } label: {
             Image(systemName: "xmark").frame(width: 30, height: 30)
         }.buttonStyle(.plain).accessibilityLabel(Text("Cancel", tableName: "DictumHome")).help("esc")
+    }
+    private var done: some View {
+        Button { _ = DictationViewModel.shared.apiStopRecording() } label: {
+            Image(systemName: "checkmark").foregroundStyle(.black).frame(width: 30, height: 30).background(.white, in: Circle())
+        }.buttonStyle(.plain).accessibilityLabel(Text("Done", tableName: "DictumHome")).help("fn")
     }
     private func label(_ key: LocalizedStringKey) -> some View { Text(key, tableName: "DictumHome").font(.system(size: 12.5)) }
     private func action(_ key: LocalizedStringKey, perform: @escaping () -> Void) -> some View {

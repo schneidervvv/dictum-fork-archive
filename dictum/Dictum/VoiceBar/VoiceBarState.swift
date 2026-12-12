@@ -5,6 +5,8 @@ enum VoiceBarState: Equatable {
     case preparing
     case listening
     case listeningWithText
+    /// 录音中的无声提醒：录音继续，收到声音后回到聆听。
+    case silentInput(String)
     case translating
     case targetMenu
     case polishing(translating: Bool)
@@ -73,6 +75,7 @@ enum VoiceBarState: Equatable {
         var targetMenuOpen = false
         var duration: TimeInterval = 0
         var cancellationRemaining: TimeInterval?
+        var silenceWarning: String?
     }
 
     static func derive(_ input: Input) -> Self {
@@ -105,6 +108,7 @@ enum VoiceBarState: Equatable {
         case .processing: return .polishing(translating: input.translation)
         case .recording:
             if input.duration >= 480 { return .countdown(seconds: max(0, Int(ceil(540 - input.duration)))) }
+            if let warning = input.silenceWarning { return .silentInput(warning) }
             if input.translation { return input.targetMenuOpen ? .targetMenu : .translating }
             return input.confirmedText.isEmpty && input.tentativeText.isEmpty ? .listening : .listeningWithText
         }

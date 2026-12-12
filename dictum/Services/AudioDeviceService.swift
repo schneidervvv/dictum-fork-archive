@@ -3649,7 +3649,9 @@ protocol AudioInputDeviceDefaultControlling: AnyObject {
 final class CoreAudioInputDeviceDefaultController: AudioInputDeviceDefaultControlling {
     private let writeDefaultInput: (AudioDeviceID) -> Bool
 
-    init(writeDefaultInput: @escaping (AudioDeviceID) -> Bool = CoreAudioInputDeviceDefaultController.writeSystemDefaultInput) {
+    init(
+        writeDefaultInput: @escaping (AudioDeviceID) -> Bool = CoreAudioInputDeviceDefaultController.writeSystemDefaultInput
+    ) {
         self.writeDefaultInput = writeDefaultInput
     }
 
@@ -3676,7 +3678,11 @@ final class CoreAudioInputDeviceDefaultController: AudioInputDeviceDefaultContro
     }
 
     func setDefaultInputDeviceID(_ deviceID: AudioDeviceID) -> Bool {
-        writeDefaultInput(deviceID)
+        guard !AppConstants.isRunningTests else {
+            deviceHelperLogger.warning("Test host blocked default input device change to \(deviceID)")
+            return false
+        }
+        return writeDefaultInput(deviceID)
     }
 
     private static func writeSystemDefaultInput(_ deviceID: AudioDeviceID) -> Bool {

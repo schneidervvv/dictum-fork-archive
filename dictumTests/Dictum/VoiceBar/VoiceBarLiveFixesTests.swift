@@ -103,7 +103,7 @@ final class VoiceBarLiveFixesTests: XCTestCase {
                 textInsertionService: insertion, textDiffService: TextDiffService(), dictionaryService: dictionary,
                 defaults: defaults, persistLatestAttempt: false),
             snippetService: SnippetService(appSupportDirectory: directory), soundService: sounds,
-            audioDeviceService: AudioDeviceService(initialInputDevices: [], monitorDeviceChanges: false, probeCompatibilities: false),
+            audioDeviceService: TestSupport.makeAudioDeviceServiceWithoutInputs(),
             promptActionService: PromptActionService(appSupportDirectory: directory),
             promptProcessingService: processing, appFormatterService: AppFormatterService(),
             punctuationStrategyResolver: PunctuationStrategyResolver(profileStore: punctuation),

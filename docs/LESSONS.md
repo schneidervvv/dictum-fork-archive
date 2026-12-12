@@ -1,5 +1,10 @@
 # Lessons
 
+- Isolate the default microphone during device selection and recording (Seen x1: 2026-12-12)
+  - What went wrong: `makeAPIContext` and `makeDictationContext` replaced the recording controller only. Setting `selectedDeviceUID` made `AudioDeviceService` request a system default input change before recording started.
+  - Evidence: The PR #56 test log showed device IDs 409, 410, 411 and 938 in `selection-validation`. The log does not establish whether macOS changed the input. Without the guard, `testDefaultInputChangeIsRejectedBeforeWritingToCoreAudio` observed a write request for 409.
+  - Fix: Share a test activator across device selection and recording. Supply a test default input controller even when the device list is empty. Reject writes in `CoreAudioInputDeviceDefaultController` when XCTest hosts the app. Replace the system write in the regression test so that a missing guard cannot change the microphone.
+
 - Isolate system input in recording recovery tests (Seen x1: 2026-10-23)
   - What went wrong: A new recovery test used the real text insertion service and pasted `transcribed` into the foreground application while another phase held the live-run lock.
   - Evidence: `/tmp/dictum-p5b/restore-test-global-input-incident.log` records insertion at 15:33:17 in `testCancelledRecordingRestoresWithoutPersistedRecoveryAudio`.

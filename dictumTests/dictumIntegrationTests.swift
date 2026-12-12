@@ -47,6 +47,17 @@ private final class IntegrationFakeAudioInputDeviceActivator: AudioInputDeviceAc
     func isDefaultInput(_ deviceID: AudioDeviceID) -> Bool { true }
 }
 
+extension TestSupport {
+    static func makeAudioDeviceServiceWithoutInputs() -> AudioDeviceService {
+        AudioDeviceService(
+            initialInputDevices: [],
+            monitorDeviceChanges: false,
+            inputActivationGuard: IntegrationFakeAudioInputDeviceActivator(),
+            defaultInputDeviceController: APIFakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+    }
+}
+
 private final class IntegrationOutputVolumeController: AudioOutputVolumeControlling {
     private let state = OSAllocatedUnfairLock(initialState: (volume: Float(0.75), writes: [Float]()))
 
@@ -14459,15 +14470,14 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             modelManager.selectProvider(mockPlugin.providerId)
         }
         let audioFileService = AudioFileService()
+        let inputActivator = IntegrationFakeAudioInputDeviceActivator()
         let audioRecordingService = AudioRecordingService(
-            inputActivationGuard: AudioInputDeviceActivationGuard(
-                controller: APIFakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
-            ),
+            inputActivationGuard: inputActivator,
             bluetoothInputRouteStabilizer: audioRecordingBluetoothInputRouteStabilizer,
             defaultInputController: APIFakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil),
             inputTransportResolver: FakeAudioDeviceTransportResolver(transports: [:])
         )
-        let audioRecorderService = AudioRecorderService()
+        let audioRecorderService = AudioRecorderService(inputActivationGuard: inputActivator)
         audioRecorderService.recordingsDirectoryOverride = appSupportDirectory.appendingPathComponent("recordings")
         let hotkeyService = HotkeyService()
         let textInsertionService = TextInsertionService()
@@ -14484,6 +14494,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             transportResolver: audioDeviceTransportResolver,
             bluetoothInputRouteStabilizer: audioDeviceBluetoothInputRouteStabilizer,
             selectionEngineValidator: audioDeviceSelectionEngineValidator,
+            inputActivationGuard: inputActivator,
             defaultInputDeviceController: audioDeviceDefaultInputController
         )
         let promptActionService = PromptActionService(appSupportDirectory: appSupportDirectory)
@@ -14767,9 +14778,6 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         audioDeviceSelectionEngineValidator: AudioInputSelectionEngineValidating = AVAudioInputSelectionEngineValidator(),
         audioDeviceDefaultInputController: AudioInputDeviceDefaultControlling = APIFakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil),
         audioRecordingBluetoothInputRouteStabilizer: BluetoothInputRouteStabilizing = CoreAudioBluetoothInputRouteStabilizer(),
-        audioRecordingInputActivator: AudioInputDeviceActivating = AudioInputDeviceActivationGuard(
-            controller: APIFakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
-        ),
         audioRecordingRecoveryAudioStore: DictationRecoveryAudioStore = DictationRecoveryAudioStore(),
         workflowTextProcessingService: WorkflowTextProcessingService? = nil,
         transcriptionDeadline: TimeInterval? = nil,
@@ -14798,8 +14806,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         let modelManager = ModelManagerService()
         modelManager.selectProvider(mockPlugin.providerId)
 
+        let inputActivator = IntegrationFakeAudioInputDeviceActivator()
         let audioRecordingService = AudioRecordingService(
-            inputActivationGuard: audioRecordingInputActivator,
+            inputActivationGuard: inputActivator,
             bluetoothInputRouteStabilizer: audioRecordingBluetoothInputRouteStabilizer,
             defaultInputController: APIFakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil),
             inputTransportResolver: FakeAudioDeviceTransportResolver(transports: [:]),
@@ -14829,6 +14838,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             transportResolver: audioDeviceTransportResolver,
             bluetoothInputRouteStabilizer: audioDeviceBluetoothInputRouteStabilizer,
             selectionEngineValidator: audioDeviceSelectionEngineValidator,
+            inputActivationGuard: inputActivator,
             defaultInputDeviceController: audioDeviceDefaultInputController
         )
         let promptActionService = PromptActionService(appSupportDirectory: appSupportDirectory)
@@ -19061,8 +19071,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             ),
             audioDeviceBluetoothInputRouteStabilizer: FakeBluetoothInputRouteStabilizer { _, _ in true },
             audioDeviceSelectionEngineValidator: FakeAudioInputSelectionEngineValidator { _ in },
-            audioRecordingBluetoothInputRouteStabilizer: FakeBluetoothInputRouteStabilizer { _, _ in true },
-            audioRecordingInputActivator: IntegrationFakeAudioInputDeviceActivator()
+            audioRecordingBluetoothInputRouteStabilizer: FakeBluetoothInputRouteStabilizer { _, _ in true }
         )
         let context = try XCTUnwrap(dictationContext)
         context.dictationViewModel.mediaPauseEnabled = true
@@ -19117,8 +19126,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             ),
             audioDeviceBluetoothInputRouteStabilizer: FakeBluetoothInputRouteStabilizer { _, _ in true },
             audioDeviceSelectionEngineValidator: FakeAudioInputSelectionEngineValidator { _ in },
-            audioRecordingBluetoothInputRouteStabilizer: FakeBluetoothInputRouteStabilizer { _, _ in true },
-            audioRecordingInputActivator: IntegrationFakeAudioInputDeviceActivator()
+            audioRecordingBluetoothInputRouteStabilizer: FakeBluetoothInputRouteStabilizer { _, _ in true }
         )
         let context = try XCTUnwrap(dictationContext)
         context.dictationViewModel.mediaPauseEnabled = true

@@ -18,6 +18,7 @@ enum UserDefaultsKeys {
     static let indicatorTranscriptPreviewFontSizeOffset = "indicatorTranscriptPreviewFontSizeOffset"
     static let livePreviewEngineId = "livePreviewEngineId"
     static let preserveClipboard = "preserveClipboard"
+    static let keepPolishedTextOnClipboard = "keepPolishedTextOnClipboard"
     static let mediaPauseEnabled = "mediaPauseEnabled"
     static let silenceAlertEnabled = "silenceAlertEnabled"
     static let silenceAlertSeconds = "silenceAlertSeconds"

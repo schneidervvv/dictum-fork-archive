@@ -66,7 +66,7 @@ final class TranslationSessionRoutingTests: XCTestCase {
     private static let languageKeys = [
         TranslationLanguageStore.Keys.spoken, TranslationLanguageStore.Keys.targets, TranslationLanguageStore.Keys.current,
         TranslationLanguageStore.Keys.migrated, TranslationLanguageStore.Keys.legacyTarget, TranslationLanguageStore.Keys.legacyTargets,
-        UserDefaultsKeys.historyEnabled, UserDefaultsKeys.preserveClipboard
+        UserDefaultsKeys.historyEnabled, UserDefaultsKeys.preserveClipboard, UserDefaultsKeys.keepPolishedTextOnClipboard
     ]
 
     private var directory: URL!
@@ -174,6 +174,7 @@ final class TranslationSessionRoutingTests: XCTestCase {
         model.audioDuckingEnabled = false
         model.mediaPauseEnabled = false
         model.preserveClipboard = false
+        model.keepPolishedTextOnClipboard = true
         return Fixture(model: model, engine: engine, chain: chain, history: history, workflows: workflows, hotkeys: hotkeys,
                        pasteboard: pasteboard, retained: [recorder, insertion, modelManager, settings, processing, sounds, media, dictionary])
     }

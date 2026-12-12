@@ -26,6 +26,37 @@ final class OpenAICompatiblePluginTests: XCTestCase {
         XCTAssertEqual(plugin.profileSnapshots.count, 6)
     }
 
+    /// Magpie 预设连本机网关，自带 magpie- 前缀的密钥，模型留给 /v1/models 的结果。
+    func testMagpiePresetUsesLocalGatewayWithBuiltInKey() throws {
+        let host = try PluginTestHostServices()
+        let plugin = OpenAICompatiblePlugin()
+        plugin.activate(host: host)
+        let port = OpenAICompatiblePlugin.magpiePort()
+        let result = plugin.dictumConfigure(["preset": "magpie"])
+        let id = try XCTUnwrap(result["id"] as? String)
+        let profile = try XCTUnwrap(plugin.profileSnapshot(for: id))
+        XCTAssertEqual(profile.name, "Magpie")
+        XCTAssertEqual(OpenAICompatiblePlugin.requestURL(baseURL: profile.baseURL, path: "/v1/chat/completions", apiVersion: "")?.absoluteString,
+                       "http://127.0.0.1:\(port)/v1/chat/completions")
+        XCTAssertEqual(host.loadSecret(key: "api-key.\(id)"), "magpie-dictum")
+        XCTAssertEqual(result["hasKey"] as? Bool, true)
+        XCTAssertNil(plugin.selectedLLMModelId(for: id))
+        XCTAssertTrue(plugin.dictumHasCredentials(id).boolValue)
+    }
+
+    func testMagpiePortComesFromSettingsFileWithDefault() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let settings = folder.appendingPathComponent("settings.json")
+
+        XCTAssertEqual(OpenAICompatiblePlugin.magpiePort(settingsURL: settings), 3425)
+        try Data(#"{"theme":"system","lang":"zh"}"#.utf8).write(to: settings)
+        XCTAssertEqual(OpenAICompatiblePlugin.magpiePort(settingsURL: settings), 3425)
+        try Data(#"{"port":4519,"theme":"system"}"#.utf8).write(to: settings)
+        XCTAssertEqual(OpenAICompatiblePlugin.magpiePort(settingsURL: settings), 4519)
+    }
+
     /// AI 模型页给「自定义」供应商传入本地化基础名，第二个自动编号。
     func testCustomProfileUsesProvidedLocalizedName() throws {
         let host = try PluginTestHostServices()

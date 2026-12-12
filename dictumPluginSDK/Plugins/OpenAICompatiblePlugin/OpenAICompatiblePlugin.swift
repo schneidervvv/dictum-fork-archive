@@ -637,8 +637,21 @@ final class OpenAICompatiblePlugin: NSObject,
             ["id": "qwen", "name": "通义千问", "url": "https://dashscope.aliyuncs.com/compatible-mode/v1", "model": "qwen-plus", "source": "https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope"],
             ["id": "kimi", "name": "Kimi", "url": "https://api.moonshot.cn/v1", "model": "kimi-k3", "source": "https://platform.kimi.com/docs/api/chat"],
             ["id": "zhipu", "name": "智谱", "url": "https://open.bigmodel.cn/api/paas/v4", "model": "glm-5.3", "source": "https://docs.bigmodel.cn/api-reference/模型-api/对话补全"],
-            ["id": "siliconflow", "name": "硅基流动", "url": "https://api.siliconflow.cn/v1", "model": "deepseek-ai/DeepSeek-V4-Flash", "source": "https://docs.siliconflow.cn/docs/api/chat-completions-post"]
+            ["id": "siliconflow", "name": "硅基流动", "url": "https://api.siliconflow.cn/v1", "model": "deepseek-ai/DeepSeek-V4-Flash", "source": "https://docs.siliconflow.cn/docs/api/chat-completions-post"],
+            // Magpie 是本机网关，模型清单随用户在 Magpie 里接入的账号变化，因此不预设模型，由 /v1/models 读取。
+            ["id": "magpie", "name": "Magpie", "url": "http://127.0.0.1:\(Self.magpiePort())/v1", "key": "magpie-dictum", "source": "https://usemagpie.ai/docs/zh/integrate"]
         ]
+    }
+
+    static let magpieSettingsURL = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(".config/magpie/settings.json")
+
+    /// Magpie 把自定义端口写在 settings.json 的 port 字段，没有该字段时使用默认端口 3425。
+    static func magpiePort(settingsURL: URL = magpieSettingsURL) -> Int {
+        guard let data = try? Data(contentsOf: settingsURL),
+              let settings = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let port = settings["port"] as? Int, (1...65535).contains(port) else { return 3425 }
+        return port
     }
 
     // 插件作为独立 bundle 加载，宿主通过 Objective-C 边界配置，避免复制插件的持久化格式。
@@ -656,6 +669,10 @@ final class OpenAICompatiblePlugin: NSObject,
             id = created.id
             if let url = preset?["url"] { setBaseURL(url, for: id) }
             if let model = preset?["model"] { selectLLMModel(model, for: id) }
+            if let key = preset?["key"] {
+                do { try host?.storeSecret(key: secretKey(for: id), value: key) }
+                catch { return ["error": "Keychain write failed"] }
+            }
         }
         if let key = values["key"] as? String {
             do { try host?.storeSecret(key: secretKey(for: id), value: key.trimmingCharacters(in: .whitespacesAndNewlines)) }

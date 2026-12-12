@@ -51,6 +51,12 @@ final class ProviderLogoTests: XCTestCase {
         XCTAssertNil(ProviderLogo.asset(baseURL: "https://api.deepseek.com:8443/v1", presets: local))
     }
 
+    func testExplicitDefaultPortMatchesAddressWithoutPort() {
+        XCTAssertEqual(ProviderLogo.asset(baseURL: "https://api.deepseek.com:443/v1", presets: presets), "deepseek")
+        XCTAssertEqual(ProviderLogo.asset(baseURL: "http://127.0.0.1/v1", presets: [["id": "magpie", "url": "http://127.0.0.1:80/v1"]]), "magpie")
+        XCTAssertNil(ProviderLogo.asset(baseURL: "https://api.deepseek.com:80/v1", presets: presets))
+    }
+
     func testPresetWithoutVendorLogoHasNoAsset() {
         XCTAssertNil(ProviderLogo.asset(baseURL: "https://example.com/v1", presets: [["id": "custom-vendor", "url": "https://example.com/v1"]]))
     }

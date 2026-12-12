@@ -14,7 +14,7 @@ enum ProviderLogo {
 
     static func asset(providerId: String) -> String? {
         if providerId.hasPrefix("openai-compatible") {
-            return ProviderConfiguration.presetID(providerID: providerId).flatMap { assetByProvider[$0] }
+            return ProviderConfiguration.logoPresetID(providerID: providerId).flatMap { assetByProvider[$0] }
         }
         return assetByProvider[providerId.lowercased()]
     }

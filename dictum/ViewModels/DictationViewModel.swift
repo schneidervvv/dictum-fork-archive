@@ -2364,6 +2364,18 @@ final class DictationViewModel: ObservableObject {
             guard ensureSubmitKeySuppressionAvailable() else { return }
             beginRecordingPreparation()
         }
+        // 按下快捷键就开始恢复被自动卸载的模型，模型加载与音频启动同时进行；
+        // 录音开始后匹配到的工作流换了引擎时，completeRecordingStart 再改为预热那个引擎。
+        let requestWorkflow = mode == .translation ? nil : (needsEarlyWorkflowMatch ? matchedWorkflow : initialForcedWorkflow)
+        let requestEngineOverrideId = DictationTranscriptionOverrideResolver.engineId(for: requestWorkflow)
+        dictationLatencyTraces[sessionID]?.recordEngineReadiness(
+            modelManager.isTranscriptionEngineReady(engineOverrideId: requestEngineOverrideId),
+            engine: requestEngineOverrideId ?? modelManager.selectedProviderId
+        )
+        modelManager.beginDictationModelPrewarm(
+            engineOverrideId: requestEngineOverrideId,
+            cloudModelOverride: DictationTranscriptionOverrideResolver.modelId(for: requestWorkflow)
+        )
         let requestToFeedbackMs = Self.elapsedMilliseconds(
             from: requestUptimeNanoseconds,
             to: DispatchTime.now().uptimeNanoseconds
@@ -2646,12 +2658,6 @@ final class DictationViewModel: ObservableObject {
                 || externalStreamingDisplayCount > 0
         )
         refreshIncrementalWorkflowPostProcessing(forceRestart: true)
-        // Cold and warm starts are reported separately, so read readiness before the prewarm.
-        let engineReadyAtStart = modelManager.isTranscriptionEngineReady(engineOverrideId: effectiveEngineOverrideId)
-        let readinessEngine = effectiveEngineOverrideId ?? modelManager.selectedProviderId
-        updateLatencyTrace(sessionID: sessionID) {
-            $0.recordEngineReadiness(engineReadyAtStart, engine: readinessEngine)
-        }
         // A pending website workflow can still switch the engine; the URL resolution
         // prewarms once the workflow is settled.
         if !hiddenLiveSessionAwaitsWebsiteWorkflow {

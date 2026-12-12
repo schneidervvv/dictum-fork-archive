@@ -12549,6 +12549,61 @@ final class TypeWhisperIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testDictationStartRestoresAutoUnloadedModelWhileAudioStartIsPending() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let loadedModelKey = "plugin.com.typewhisper.mock.restoring-transcription.loadedModel"
+        let originalLoadedModel = UserDefaults.standard.object(forKey: loadedModelKey)
+        UserDefaults.standard.set("tiny", forKey: loadedModelKey)
+        let audioStartEntered = expectation(description: "Audio start entered")
+        let audioStartGate = DispatchSemaphore(value: 0)
+        var dictationContext: DictationContext?
+        defer {
+            audioStartGate.signal()
+            dictationContext = nil
+            TestSupport.remove(appSupportDirectory)
+            Self.restoreUserDefault(originalLoadedModel, forKey: loadedModelKey)
+        }
+
+        dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
+        let context = try XCTUnwrap(dictationContext)
+        let plugin = RestoringTranscriptionPlugin()
+        plugin.currentModelId = "tiny"
+        plugin.configured = false
+        PluginManager.shared.loadedPlugins.append(
+            LoadedPlugin(
+                manifest: PluginManifest(
+                    id: "com.typewhisper.mock.restoring-transcription",
+                    name: "Restoring Mock Transcription",
+                    version: "1.0.0",
+                    principalClass: "APIRouterRestoringTranscriptionPlugin"
+                ),
+                instance: plugin,
+                bundle: Bundle.main,
+                sourceURL: appSupportDirectory,
+                isEnabled: true
+            )
+        )
+        context.modelManager.selectProvider(plugin.providerId)
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.startRecordingOverride = {
+            audioStartEntered.fulfill()
+            audioStartGate.wait()
+        }
+
+        let sessionID = context.dictationViewModel.apiStartRecording()
+        await fulfillment(of: [audioStartEntered], timeout: 1)
+
+        XCTAssertEqual(plugin.restoreCount, 1, "the model restore must start with the request, not after the audio start")
+        XCTAssertEqual(context.dictationViewModel.apiDictationLatency(id: sessionID)?.engineReadyAtStart, false)
+
+        audioStartGate.signal()
+        await context.dictationViewModel.testingWaitForRecordingStart()
+
+        XCTAssertEqual(context.dictationViewModel.state, .recording)
+        XCTAssertEqual(plugin.restoreCount, 1, "the completed start must not restore the model again")
+    }
+
+    @MainActor
     func testBluetoothPreparationCanBeStoppedBeforeReadiness() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         let originalSelectedInputDeviceUID = UserDefaults.standard.object(forKey: UserDefaultsKeys.selectedInputDeviceUID)

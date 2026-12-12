@@ -15,7 +15,7 @@ LastUpdated: 2026-10-23 00:27:30
 * [MEMORY](docs/MEMORY.md)：项目的已交付内容、待办事项和关键决策。默认读取。
 * [LESSONS](docs/LESSONS.md)：Agent 犯过的错误、证据和修复方法。默认读取。
 * [CODE STANDARDS](docs/CODE_STANDARDS.md)：项目的代码编写标准。默认读取。
-* [FOLLOWUPS](docs/FOLLOWUPS.md)：确认存在、暂缓处理的问题。修改相关模块或排查同类问题前阅读。
+* [FOLLOWUPS](docs/FOLLOWUPS.md)：已确认、暂缓处理的非阻塞问题。修改相关模块或处理审查遗留问题前阅读。
 * [ROADMAP](docs/ROADMAP.md)：V0.1.0 的完成标准、阶段划分、每阶段的开发与审查流程和关键决策。开始任何开发阶段前阅读。
 * [TYPELESS RESEARCH](docs/TYPELESS_RESEARCH.md)：Typeless 的功能、教程、定价和 UX 细节调研，附来源。规划功能范围或设计交互时阅读。
 * [DATA FORMATS](docs/research/DATA_FORMATS.md)：词典与历史导入导出格式的官方来源和兼容范围。修改导入、导出或同步文件格式时阅读。

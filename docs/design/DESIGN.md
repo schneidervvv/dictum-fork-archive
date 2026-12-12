@@ -162,7 +162,7 @@ See section 7.
 | Switch | standard | `Toggle(…).toggleStyle(.switch)` |
 | Key cap | 22pt high, radius 5, 0.5pt stroke plus 1.5pt bottom edge | custom `KeyCapView` |
 | App icon | real app icon from `NSWorkspace.shared.icon(forFile:)` at 20 or 28pt | `Image(nsImage:)` (prototypes use monogram tiles as stand-ins) |
-| Provider logo tile | Square tile (22pt in Speech rows, onboarding model step and the AI Models empty-state grid; the list and detail tiles keep their own sizes), `control` fill, 0.5pt `controlBorder`, radius 5 (7 from 28pt up). Shows the vendor's template vector logo from the `ProviderLogos` asset catalog in `textPrimary`; a provider without an official logo (WhisperKit, custom OpenAI-compatible) shows a neutral SF Symbol instead. OpenAI-compatible profiles take the logo of the preset whose base-URL host they match (host compared case-insensitively). Speech rows (local, more local, cloud), the AI Models list, detail and empty state, and the onboarding model step read the same mapping | `ProviderLogoTile`, `ProviderLogo.asset(providerId:)` |
+| Provider logo tile | Square tile (22pt in Speech rows, onboarding model step and the AI Models empty-state grid; the list and detail tiles keep their own sizes), `control` fill, 0.5pt `controlBorder`, radius 5 (7 from 28pt up). Shows the vendor's template vector logo from the `ProviderLogos` asset catalog in `textPrimary`; a provider without an official logo (WhisperKit, custom OpenAI-compatible) shows a neutral SF Symbol instead. OpenAI-compatible profiles take the logo of the preset they were created from; other profiles take the logo of the preset whose base-URL host and port they match (host compared case-insensitively, an explicit 443 for https or 80 for http equals no port). Speech rows (local, more local, cloud), the AI Models list, detail and empty state, and the onboarding model step read the same mapping | `ProviderLogoTile`, `ProviderLogo.asset(providerId:)` |
 | Badge | 18pt high, radius 5, 11 medium, soft tinted background | custom |
 | Banner | radius 9, soft tinted background, leading SF Symbol, trailing small button | custom |
 | Empty state | 52pt rounded glyph tile, 15 semibold title, one 13 secondary line, optional buttons | `ContentUnavailableView` with custom actions |
@@ -450,6 +450,8 @@ Apps not covered use the global style. A per-app row wins over a group that cont
 - **Left, 276pt.** Ordered list card. Row: drag grip (on hover), order number, 28pt provider tile, name, current model in caption, status dot (success or danger). Footer: `润色和翻译使用第一个；它出错时，自动换下一个。拖动调整顺序。`
 - **Right.** Detail card: 40pt tile, name, role caption (`首选` / `备用 1`), `…` menu (`设为首选`, `自定义接口地址…`, separator, red `移除`). Fields: `API 密钥` secure field with `粘贴` button; `模型` popup filled from the provider's model list. A separator, then a test row: result on the left, `测试连接` button on the right. Results: spinner + `正在测试…`; success `✓ 已连接 · 响应 0.6 秒`; failure `⚠ 密钥无效（401），请检查后重新粘贴` with the key field outlined in `danger`. Other failures: `无法连接，请检查网络或接口地址`, `额度不足（402）`, `请求太频繁（429）`.
 - **OpenAI-compatible** adds `接口地址` (placeholder `https://api.example.com/v1`) above the key field and a free-text model field when the server has no model list.
+- **Magpie** (local AI gateway) has no key field: the preset stores the key `magpie-dictum`. It has no preset model; the model popup lists `GET /v1/models`. Only a profile added from the Magpie preset gets this behavior; a custom profile with the same address does not. Opening the detail and `测试连接` check `GET /api/hello`; when Magpie does not answer, the key field's place shows `⚠ Magpie 没有运行。打开 Magpie 后再测试连接。` in `warning`, the test row stays empty, and the row's status dot turns `danger`. When Magpie answers, `测试连接` reads the model list before it sends the test request.
+- **Current model.** The list row caption and the model popup show the model polish uses: the row's model, else the provider's selected model, else its recommended model, else the first listed model.
 
 **Providers and presets.**
 
@@ -465,6 +467,7 @@ Apps not covered use the global style. A per-app row wins over a group that cont
 | Kimi | Kimi | api.moonshot.cn/v1 | `OpenAICompatiblePlugin` preset |
 | Zhipu | 智谱 | open.bigmodel.cn/api/paas/v4 | `OpenAICompatiblePlugin` preset |
 | SiliconFlow | 硅基流动 | api.siliconflow.cn/v1 | `OpenAICompatiblePlugin` preset |
+| Magpie | Magpie | 127.0.0.1:{port}/v1 (port from `$XDG_CONFIG_HOME/magpie/settings.json`, or `~/.config/magpie/settings.json` when that variable is not set; default 3425; read when the plugin loads and when Magpie is added) | `OpenAICompatiblePlugin` preset |
 | Custom | OpenAI 兼容 | user entered | `OpenAICompatiblePlugin` |
 
 Phase 2 confirms each preset URL against the provider's docs before shipping.
@@ -485,6 +488,7 @@ Phase 2 confirms each preset URL against the provider's docs before shipping.
 | 密钥无效（401），请检查后重新粘贴 | Invalid key (401). Check it and paste again. |
 | 无法连接，请检查网络或接口地址 | Can't connect. Check your network or endpoint. |
 | 额度不足（402） / 请求太频繁（429） | Out of credit (402) / Too many requests (429) |
+| Magpie 没有运行。打开 Magpie 后再测试连接。 | Magpie isn't running. Open Magpie, then test the connection again. |
 | 接入一个 AI 模型 | Connect an AI model |
 | AI 模型负责去掉口头禅、整理段落和翻译。没有接入时，dictum 只插入识别出的原文。 | The AI model removes fillers, organizes paragraphs, and translates. Without one, dictum inserts exactly what it heard. |
 

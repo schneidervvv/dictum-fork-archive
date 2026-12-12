@@ -9956,7 +9956,8 @@ final class TypeWhisperIntegrationTests: XCTestCase {
                 context.dictationViewModel.handleCancelHotkey()
                 context.dictationViewModel.handleCancelHotkey()
             }
-            for _ in 0..<240 {
+            // 失败提示停留 8 秒，等待上限要比它长。
+            for _ in 0..<480 {
                 if context.dictationViewModel.state == .idle { break }
                 try await Task.sleep(for: .milliseconds(25))
             }

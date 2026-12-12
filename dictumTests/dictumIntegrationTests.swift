@@ -4627,6 +4627,43 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual((json["error"] as? [String: Any])?["message"] as? String, TranscriptionEngineError.noEngineSelected.localizedDescription)
     }
 
+    func testDictationStartReplacesATimedErrorBanner() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        var context: APIContext?
+        defer {
+            context = nil
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        context = await MainActor.run {
+            let context = Self.makeAPIContext(appSupportDirectory: appSupportDirectory, withMockTranscriptionPlugin: true)
+            context.dictationViewModel.soundFeedbackEnabled = false
+            context.audioRecordingService.hasMicrophonePermissionOverride = true
+            context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+            context.audioRecordingService.startRecordingOverride = {}
+            context.audioRecordingService.stopRecordingOverride = { _ in [] }
+            // 没有可撤销的听写：语音条显示 8 秒的报错。
+            context.dictationViewModel.undoLastDictation()
+            return context
+        }
+        let apiContext = try XCTUnwrap(context)
+        let showsError = await MainActor.run {
+            apiContext.dictationViewModel.state == .inserting && apiContext.dictationViewModel.actionFeedbackIsError
+        }
+        XCTAssertTrue(showsError)
+
+        let response = await apiContext.router.route(
+            HTTPRequest(method: "POST", path: "/v1/dictation/start", queryParams: [:], headers: [:], body: Data())
+        )
+
+        XCTAssertEqual(response.status, 200)
+        let state = await MainActor.run { apiContext.dictationViewModel.state }
+        XCTAssertEqual(state, .recording)
+        await MainActor.run {
+            _ = apiContext.dictationViewModel.apiStopRecording()
+        }
+    }
+
     func testDictationStartEndpointWaitsForBluetoothReadinessAndKeepsResponseSchema() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         let originalSelectedInputDeviceUID = UserDefaults.standard.object(
@@ -10023,7 +10060,8 @@ final class TypeWhisperIntegrationTests: XCTestCase {
                 context.dictationViewModel.handleCancelHotkey()
                 context.dictationViewModel.handleCancelHotkey()
             }
-            for _ in 0..<240 {
+            // 失败提示停留 8 秒，等待上限要比它长。
+            for _ in 0..<480 {
                 if context.dictationViewModel.state == .idle { break }
                 try await Task.sleep(for: .milliseconds(25))
             }

@@ -15,7 +15,7 @@ module DependencyCoverage
     dictum.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
     dictumPluginSDK/Package.resolved
   ].freeze
-  MANIFESTS = (LOCKS + %w[dictumPluginSDK/Package.swift dictum.xcodeproj/project.pbxproj .github/release-tools/requirements.txt]).freeze
+  MANIFESTS = (LOCKS + %w[dictumPluginSDK/Package.swift dictum.xcodeproj/project.pbxproj]).freeze
 
   def self.git(*args)
     output, status = Open3.capture2("git", "-C", ROOT, *args)
@@ -63,7 +63,7 @@ module DependencyCoverage
     coverage = entries.flat_map do |entry|
       (entry["directories"] || [entry.fetch("directory")]).map { |dir| [entry.fetch("package-ecosystem"), dir] }
     end
-    expected = [["github-actions", "/"], ["swift", "/"], ["swift", "/dictumPluginSDK"], ["pip", "/.github/release-tools"]]
+    expected = [["github-actions", "/"], ["swift", "/"], ["swift", "/dictumPluginSDK"]]
     raise "Dependabot directory coverage changed: #{coverage.inspect}" unless coverage.sort == expected.sort
     entries.each do |entry|
       raise "Expected a limit of three open version-update PRs" unless entry["open-pull-requests-limit"] == 3

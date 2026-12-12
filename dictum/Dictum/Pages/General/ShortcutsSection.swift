@@ -3,12 +3,18 @@ import SwiftUI
 struct ShortcutsSection: View {
     @ObservedObject private var dictation = DictationViewModel.shared
     @State private var conflict = false
-    @AppStorage(UserDefaultsKeys.hotkeyHoldThreshold) private var holdThreshold = HotkeyService.defaultHoldThreshold
+    @AppStorage(UserDefaultsKeys.hotkeyHoldThreshold) private var storedHoldThreshold = HotkeyService.defaultHoldThreshold
 
     private var primarySlot: HotkeySlotType { dictation.hotkeys(for: .hybrid).isEmpty ? .toggle : .hybrid }
     private var hotkeys: [UnifiedHotkey] { dictation.hotkeys(for: primarySlot) }
+    private var holdThreshold: Binding<Double> {
+        Binding(
+            get: { HotkeyService.validHoldThreshold(storedHoldThreshold) },
+            set: { storedHoldThreshold = $0 }
+        )
+    }
     private var holdThresholdValue: Text {
-        Text("\(holdThreshold.formatted(.number.precision(.fractionLength(2)))) s", tableName: "DictumShell")
+        Text("\(holdThreshold.wrappedValue.formatted(.number.precision(.fractionLength(2)))) s", tableName: "DictumShell")
     }
 
     var body: some View {
@@ -40,7 +46,7 @@ struct ShortcutsSection: View {
             GroupedFormRow(separated: true) {
                 Text("Hold delay", tableName: "DictumShell")
                 Spacer()
-                Slider(value: $holdThreshold, in: HotkeyService.holdThresholdRange, step: HotkeyService.holdThresholdStep)
+                Slider(value: holdThreshold, in: HotkeyService.holdThresholdRange, step: HotkeyService.holdThresholdStep)
                     .frame(width: 160)
                     .accessibilityLabel(Text("Hold delay", tableName: "DictumShell"))
                     .accessibilityValue(holdThresholdValue)

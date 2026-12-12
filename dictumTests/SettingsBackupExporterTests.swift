@@ -1150,6 +1150,55 @@ final class SettingsBackupExporterTests: XCTestCase {
         XCTAssertEqual(HotkeyService.holdThreshold(in: destination.userDefaults), 0.6)
     }
 
+    func testHotkeyHoldThresholdExportUsesTheValidatedValue() async throws {
+        let source = try makeFixture()
+        defer { teardown(source) }
+        func exportedThreshold() throws -> Double? {
+            let backup = try SettingsBackupExporter.buildBackup(
+                workflowService: source.workflowService,
+                dictionaryService: source.dictionaryService,
+                snippetService: source.snippetService,
+                profileService: source.profileService,
+                promptActionService: source.promptActionService,
+                pluginManager: source.pluginManager,
+                historyService: source.historyService,
+                userDefaults: source.userDefaults
+            )
+            // 整个备份必须能编码成 JSON，NaN 会让默认的 JSONEncoder 失败。
+            let decoded = try SettingsBackupExporter.parse(SettingsBackupExporter.encodedJSON(backup))
+            return decoded.preferences.hotkeyHoldThreshold
+        }
+
+        source.userDefaults.removeObject(forKey: UserDefaultsKeys.hotkeyHoldThreshold)
+        XCTAssertNil(try exportedThreshold())
+
+        source.userDefaults.set(Double.nan, forKey: UserDefaultsKeys.hotkeyHoldThreshold)
+        XCTAssertEqual(try exportedThreshold(), 0.35)
+
+        source.userDefaults.set(5.0, forKey: UserDefaultsKeys.hotkeyHoldThreshold)
+        let clamped = try exportedThreshold()
+        XCTAssertEqual(clamped, 1.0)
+
+        let destination = try makeFixture()
+        defer { teardown(destination) }
+        var preferences = SettingsBackupExporter.PreferencesDTO.empty
+        preferences.hotkeyHoldThreshold = clamped
+        let decoded = try SettingsBackupExporter.parse(SettingsBackupExporter.encodedJSON(emptyBackup(preferences: preferences)))
+        _ = await SettingsBackupExporter.importBackup(
+            decoded,
+            workflowService: destination.workflowService,
+            dictionaryService: destination.dictionaryService,
+            snippetService: destination.snippetService,
+            profileService: destination.profileService,
+            promptActionService: destination.promptActionService,
+            pluginManager: destination.pluginManager,
+            historyService: destination.historyService,
+            usageStatisticsService: destination.usageStatisticsService,
+            userDefaults: destination.userDefaults
+        )
+        XCTAssertEqual(destination.userDefaults.object(forKey: UserDefaultsKeys.hotkeyHoldThreshold) as? Double, 1.0)
+    }
+
     func testImportRejectsOutOfRangeHedgeThreshold() async throws {
         // A backup is user-editable JSON; a value the UI could never produce must
         // not reach the hedge timer (1e308 seconds would overflow the sleep).

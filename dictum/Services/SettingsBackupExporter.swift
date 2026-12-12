@@ -587,7 +587,9 @@ enum SettingsBackupExporter {
                 transcribeShortQuietClipsAggressively: userDefaults.object(forKey: UserDefaultsKeys.transcribeShortQuietClipsAggressively) as? Bool,
                 microphoneBoostEnabled: userDefaults.object(forKey: UserDefaultsKeys.microphoneBoostEnabled) as? Bool,
                 cancellationBehavior: DictationViewModel.loadCancellationBehavior(defaults: userDefaults).rawValue,
-                hotkeyHoldThreshold: userDefaults.object(forKey: UserDefaultsKeys.hotkeyHoldThreshold) as? Double,
+                hotkeyHoldThreshold: userDefaults.object(forKey: UserDefaultsKeys.hotkeyHoldThreshold) == nil
+                    ? nil
+                    : HotkeyService.holdThreshold(in: userDefaults),
                 dictationRecoveryLanguage: userDefaults.string(forKey: UserDefaultsKeys.dictationRecoveryLanguage),
                 dictationRecoveryAutomaticFallbackEnabled: userDefaults.object(forKey: UserDefaultsKeys.dictationRecoveryAutomaticFallbackEnabled) as? Bool,
                 dictationRecoveryHedgeEnabled: userDefaults.object(forKey: UserDefaultsKeys.dictationRecoveryHedgeEnabled) as? Bool,

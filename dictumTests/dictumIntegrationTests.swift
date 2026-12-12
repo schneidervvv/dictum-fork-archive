@@ -9898,6 +9898,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
         let context = try XCTUnwrap(dictationContext)
         context.dictationViewModel.preserveClipboard = false
+        context.dictationViewModel.keepPolishedTextOnClipboard = true
         _ = context.workflowService.addWorkflow(
             name: "Physical Submit",
             template: .dictation,

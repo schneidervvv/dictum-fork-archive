@@ -154,6 +154,7 @@ final class KeepPolishedTextOnClipboardTests: DictationSessionTestCase {
     }
 
     /// 一个可以通过辅助功能读写的输入框，属于 Notes（进程 4242）。
+    @MainActor
     private final class LiveField {
         let element = AXUIElementCreateApplication(4242)
         var value: String
@@ -178,9 +179,9 @@ final class KeepPolishedTextOnClipboardTests: DictationSessionTestCase {
                 return self != nil
             }
             insertion.insertTextAtOverride = { [weak self] _, text in
-                guard let self else { return false }
-                value = (value as NSString).replacingCharacters(in: selection, with: text)
-                selection = NSRange(location: selection.location + (text as NSString).length, length: 0)
+                guard let field = self else { return false }
+                field.value = (field.value as NSString).replacingCharacters(in: field.selection, with: text)
+                field.selection = NSRange(location: field.selection.location + (text as NSString).length, length: 0)
                 return true
             }
         }

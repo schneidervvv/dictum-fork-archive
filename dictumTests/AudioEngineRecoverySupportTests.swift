@@ -1690,6 +1690,40 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         XCTAssertTrue(selection.usesBluetoothTransport)
     }
 
+    func testSoundSectionShowsFasterBluetoothStartOnlyForBluetoothMicrophone() throws {
+        UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.selectedInputDeviceUID)
+        UserDefaults.standard.set(
+            try JSONEncoder().encode([
+                AudioInputDevicePriorityItem(uid: "missing-primary", name: "Desk Mic")
+            ]),
+            forKey: UserDefaultsKeys.inputDevicePriorityList
+        )
+        let bluetoothDeviceID = AudioDeviceID(706)
+        let builtInDeviceID = AudioDeviceID(707)
+        let controller = FakeAudioInputDeviceDefaultController(defaultInputDeviceID: bluetoothDeviceID)
+        let service = AudioDeviceService(
+            initialInputDevices: [
+                AudioInputDevice(deviceID: bluetoothDeviceID, name: "AirPods Pro", uid: "airpods-input"),
+                AudioInputDevice(deviceID: builtInDeviceID, name: "MacBook Microphone", uid: "BuiltInMicrophoneDevice")
+            ],
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    bluetoothDeviceID: kAudioDeviceTransportTypeBluetooth,
+                    builtInDeviceID: kAudioDeviceTransportTypeBuiltIn
+                ]
+            ),
+            clamshellStateProvider: FakeClamshellStateProvider(lidClosed: false),
+            defaultInputDeviceController: controller
+        )
+
+        XCTAssertTrue(SoundSection.showsFasterBluetoothStart(service))
+
+        controller.defaultInputDevice = builtInDeviceID
+        XCTAssertFalse(SoundSection.showsFasterBluetoothStart(service))
+    }
+
     func testResolvedRecordingInputSelectionKeepsBuiltInSystemDefaultOnDefaultRouteWhenLidIsOpen() {
         let builtInDeviceID = AudioDeviceID(703)
         let service = AudioDeviceService(

@@ -30,6 +30,7 @@ final class VoiceBarPresentation: ObservableObject {
     private var feedback: (state: VoiceBarState, deadline: Date)?
     private var feedbackCaptured = false
     private var lastModelNoticeAttempt = 0
+    private var lastFeedbackMessage: String?
     private var preparingDebounce = PreparingDebounce()
     static var enabled: Bool { UserDefaults.standard.object(forKey: "dictumVoiceBarEnabled") as? Bool ?? true }
 
@@ -114,6 +115,13 @@ final class VoiceBarPresentation: ObservableObject {
             feedbackCaptured = false
             lastModelNoticeAttempt = vm.modelNoticeAttempt
         }
+        // 提示条期间换了新提示（例如点「重试」后的结果），语音条立刻改为显示新提示。
+        let feedbackMessage = vm.state == .inserting ? vm.actionFeedbackMessage : nil
+        if let feedbackMessage, let lastFeedbackMessage, feedbackMessage != lastFeedbackMessage {
+            feedback = nil
+            feedbackCaptured = false
+        }
+        lastFeedbackMessage = feedbackMessage
         let cancelHint = vm.cancelWarningMessage != nil
         if showsCancelHint != cancelHint { showsCancelHint = cancelHint }
         var input = VoiceBarState.Input()
@@ -474,16 +482,16 @@ struct VoiceBarView: View {
         .frame(width: model.contentSize.width, height: model.contentSize.height, alignment: .bottom)
         .foregroundStyle(.white)
         .background { VoiceBarMaterial().overlay(.black.opacity(0.55)) }
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-        .overlay { RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(.white.opacity(0.14), lineWidth: 0.5) }
         .overlay(alignment: .bottomLeading) {
             if case .cancelled(let remaining) = model.state {
                 // 两端各让出一个圆角半径，横线整条落在药丸的直边上方。
                 Capsule().fill(.white.opacity(0.45))
-                    .frame(width: (model.contentSize.width - 2 * cornerRadius) * remaining, height: 2)
+                    .frame(width: (model.contentSize.width - 2 * cornerRadius) * min(1, max(0, remaining)), height: 2)
                     .padding(.leading, cornerRadius).padding(.bottom, 3)
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+        .overlay { RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(.white.opacity(0.14), lineWidth: 0.5) }
         .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.42, dampingFraction: 0.78), value: model.state)
         .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.42, dampingFraction: 0.78), value: model.contentSize)
         .opacity(model.isPresented ? 1 : 0)

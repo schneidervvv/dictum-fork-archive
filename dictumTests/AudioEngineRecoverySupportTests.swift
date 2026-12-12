@@ -5837,7 +5837,9 @@ final class AudioOutputVolumeIntegrationTests: XCTestCase {
             initialInputDevices: [],
             monitorDeviceChanges: false,
             probeCompatibilities: false,
-            outputVolumeGuard: guardService
+            outputVolumeGuard: guardService,
+            inputActivationGuard: FakeAudioInputDeviceActivator(),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
         )
         service.hasMicrophonePermissionOverride = true
         service.startPreviewOverride = { _ in

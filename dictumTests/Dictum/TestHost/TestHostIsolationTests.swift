@@ -22,6 +22,15 @@ final class TestHostIsolationTests: XCTestCase {
         XCTAssertNotEqual(NSPasteboard.general.name, NSPasteboard.Name.general)
     }
 
+    func testDefaultInputChangeIsRejectedBeforeWritingToCoreAudio() {
+        let controller = CoreAudioInputDeviceDefaultController { deviceID in
+            XCTFail("测试宿主请求将系统默认输入设备设置为 \(deviceID)")
+            return true
+        }
+
+        XCTAssertFalse(controller.setDefaultInputDeviceID(409))
+    }
+
     func testSuitesCreatedByTestsAreRecordedForRemoval() throws {
         let suiteName = "TestHostIsolationTests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))

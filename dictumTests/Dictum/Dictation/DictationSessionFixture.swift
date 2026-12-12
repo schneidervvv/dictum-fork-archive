@@ -196,7 +196,7 @@ final class DictationSessionFixture {
                 textInsertionService: insertion, textDiffService: TextDiffService(), dictionaryService: dictionary,
                 defaults: defaults, persistLatestAttempt: false),
             snippetService: snippets, soundService: sounds,
-            audioDeviceService: AudioDeviceService(initialInputDevices: [], monitorDeviceChanges: false, probeCompatibilities: false),
+            audioDeviceService: TestSupport.makeAudioDeviceServiceWithoutInputs(),
             promptActionService: PromptActionService(appSupportDirectory: directory),
             promptProcessingService: processing, appFormatterService: AppFormatterService(),
             punctuationStrategyResolver: PunctuationStrategyResolver(profileStore: punctuation),

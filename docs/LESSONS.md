@@ -132,5 +132,5 @@ Agents write, review, merge and release this project's code. Each time an agent 
 
 - 实机脚本的偏好备份失败后，恢复步骤用空备份覆盖了 dictum Dev 的设置 (Seen x1: 2026-12-12)
   - 问题：toast-time 的实机脚本先备份 `plugin.com.typewhisper.openai-compatible.profiles` 再修改。这个值是二进制数据，按字符串写入备份文件时 Python 报错，备份文件已被清空；脚本没有在失败时停止，收尾的恢复步骤把空字符串写回了这个键，开发版的服务商配置被清空。
-  - 证据：`/tmp/dictum-toast-time/live-run.out` 开头是 `TypeError: write() argument must be str, not bytes`，`profiles-original.json` 为 0 字节，恢复后 `defaults export` 显示该键是长度为 0 的字符串。配置按之前读出的全部字段重新写回为二进制数据。
+  - 证据：第一次实机运行在备份步骤输出 `TypeError: write() argument must be str, not bytes` 后继续执行；备份文件 `/tmp/dictum-toast-time/profiles-original.json` 为 0 字节，恢复后 `defaults export` 显示该键是长度为 0 的字符串。配置按之前读出的全部字段重新写回为二进制数据。
   - 方法：修改偏好前先确认备份非空且类型与原值相同，备份失败就停止脚本；恢复时检查备份长度，并按原类型（`-data` 或 `-string`）写回。

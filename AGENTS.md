@@ -20,7 +20,6 @@ LastUpdated: 2026-10-23 00:27:30
 * [DATA FORMATS](docs/research/DATA_FORMATS.md)：词典与历史导入导出格式的官方来源和兼容范围。修改导入、导出或同步文件格式时阅读。
 * [DESIGN](docs/design/DESIGN.md)：V0.1.0 的界面设计规范（颜色、字体、动效、每个页面和语音条每个状态的布局、文案与数据来源），HTML 原型在 docs/design/prototypes。实现或审查任何界面前阅读。
 * [UPSTREAM AGENTS](docs/UPSTREAM_AGENTS.md)：TypeWhisper 上游仓库的 PR 说明和截图要求。准备 PR 时阅读。
-* [FOLLOWUPS](docs/FOLLOWUPS.md)：已确认、暂缓处理且仍未解决的问题。处理相关模块或记录新的暂缓问题前阅读。
 * [KNOWN TEST FAILURES](scripts/known-test-failures.txt)：已确认的测试失败及原因。运行验证或处理新增失败前阅读；只有清单内的失败允许验证命令返回成功。
 
 ## Voice Principles

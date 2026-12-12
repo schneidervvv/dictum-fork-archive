@@ -2,7 +2,8 @@
 # 从 main 打出用 dictum Local Signing 签名的 dictum.app 和 dmg 安装包。步骤说明见 docs/RELEASE.md。
 set -euo pipefail
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# 用物理路径：mount 报告的挂载点是真实路径，经符号链接进入仓库时也要能匹配。
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 built_app="$repo_root/.build/DerivedData/Build/Products/Release/dictum.app"
 bundle_id="com.schneidervvv.dictum"
 signer="dictum Local Signing"
@@ -59,6 +60,10 @@ check_app() {
     [[ "$(plist_value "$nested" CFBundleShortVersionString)" == "$version" ]] ||
       fail "$nested 的版本与应用不一致。"
   done < <(find "$app/Contents" \( -name '*.appex' -o -name '*.xpc' \) -type d -print0)
+  # 命令行工具的 Info.plist 嵌在可执行文件里，需要单独读取。
+  [[ "$(otool -P "$app/Contents/MacOS/typewhisper-cli" | sed 1,2d |
+    plutil -extract CFBundleShortVersionString raw -o - -)" == "$version" ]] ||
+    fail "$app/Contents/MacOS/typewhisper-cli 的版本与应用不一致。"
 }
 
 DICTUM_VERIFY_CONFIGURATION=Release "$repo_root/scripts/dictum-verify.sh" build
@@ -68,10 +73,14 @@ mkdir -p "$repo_root/build-release"
 work="$(mktemp -d "$repo_root/build-release/.dictum-$version.XXXXXX")"
 cleanup() {
   if mount | grep -qF " on $work/mount "; then
-    diskutil eject "$work/mount" >/dev/null || true
+    diskutil eject "$work/mount" >/dev/null 2>&1 ||
+      diskutil eject force "$work/mount" >/dev/null 2>&1 || true
   fi
   rm -rf "$work"
 }
+# macOS 自带的 bash 3.2 被 Ctrl-C 或 TERM 结束时不执行 EXIT 陷阱，先把信号转成正常退出。
+trap 'exit 130' INT
+trap 'exit 143' TERM
 trap cleanup EXIT
 
 mkdir "$work/stage"

@@ -34,6 +34,7 @@
     "provider.error.402": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Out of credit (402)"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"额度不足（402）"}}}},
     "provider.error.429": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Too many requests (429)"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"请求太频繁（429）"}}}},
     "provider.error.network": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Can't connect. Check your network or endpoint."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"无法连接，请检查网络或接口地址"}}}},
+    "provider.magpie.notRunning": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Magpie isn't running. Open Magpie, then test the connection again."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"Magpie 没有运行。打开 Magpie 后再测试连接。"}}}},
     "provider.configurationError": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Could not save provider settings."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"无法保存供应商设置。"}}}},
     "Formality": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Formality"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"正式程度"}}}},
     "Tone": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Tone"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"语气"}}}},

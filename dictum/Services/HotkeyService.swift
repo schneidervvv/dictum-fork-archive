@@ -271,7 +271,10 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     var workflowTextProcessingModifierPollInterval: TimeInterval = 0.05
     var workflowTextProcessingModifierReleaseTimeout: TimeInterval = 2.0
     var workflowTextProcessingPostReleaseDelay: TimeInterval = 0.15
-    var hybridModifierHoldActivationDelay: TimeInterval = 0.35
+    var holdThresholdDefaults: UserDefaults = .standard
+    /// 每次按键都重新读取设置，修改后下一次按键立即生效。
+    /// Control 单键要按住这么久才开始录音，开始后再按这个时长区分轻按和按住。
+    var holdThreshold: TimeInterval { Self.holdThreshold(in: holdThresholdDefaults) }
 
     private var keyDownTime: Date?
     /// 会话开始的按键时间，不随录音就绪而重置，用来判断升级窗口。
@@ -301,8 +304,18 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
     private var pendingHybridModifierHoldGeneration: UInt64 = 0
     private var activeDelayedHybridModifierHold = false
 
-    nonisolated static func isHybridTap(heldFor duration: TimeInterval) -> Bool {
-        duration < 0.35
+    nonisolated static let holdThresholdRange: ClosedRange<TimeInterval> = 0.15...1.0
+    nonisolated static let holdThresholdStep: TimeInterval = 0.05
+    nonisolated static let defaultHoldThreshold: TimeInterval = 0.35
+
+    nonisolated static func holdThreshold(in defaults: UserDefaults) -> TimeInterval {
+        guard let value = defaults.object(forKey: UserDefaultsKeys.hotkeyHoldThreshold) as? Double,
+              value.isFinite else { return defaultHoldThreshold }
+        return min(max(value, holdThresholdRange.lowerBound), holdThresholdRange.upperBound)
+    }
+
+    nonisolated static func isHybridTap(heldFor duration: TimeInterval, threshold: TimeInterval) -> Bool {
+        duration < threshold
     }
     /// 两个键不会严格同时按下，Fn 先按时听写已经开始，窗口内再按左 Shift 仍算翻译。
     nonisolated static let translationUpgradeWindow: TimeInterval = 0.5
@@ -2185,7 +2198,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         }
         pendingHybridModifierHoldWorkItem = workItem
         DispatchQueue.main.asyncAfter(
-            deadline: .now() + hybridModifierHoldActivationDelay,
+            deadline: .now() + holdThreshold,
             execute: workItem
         )
     }
@@ -3142,7 +3155,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         switch ruleSlot {
         case .hybrid, .translation:
             guard let downTime = keyDownTime else { return }
-            if Self.isHybridTap(heldFor: Date().timeIntervalSince(downTime)) {
+            if Self.isHybridTap(heldFor: Date().timeIntervalSince(downTime), threshold: holdThreshold) {
                 currentMode = .toggle
                 activeDelayedHybridModifierHold = false
             } else {
@@ -3218,7 +3231,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
 
         // Hybrid behavior: short press = toggle, long press = PTT
         guard let downTime = keyDownTime else { return }
-        if Self.isHybridTap(heldFor: Date().timeIntervalSince(downTime)) {
+        if Self.isHybridTap(heldFor: Date().timeIntervalSince(downTime), threshold: holdThreshold) {
             currentMode = .toggle
         } else {
             isActive = false
@@ -3292,7 +3305,7 @@ final class HotkeyService: ObservableObject, @unchecked Sendable {
         guard isActive, activeWorkflowId == workflowId else { return }
 
         guard let downTime = keyDownTime else { return }
-        if Self.isHybridTap(heldFor: Date().timeIntervalSince(downTime)) {
+        if Self.isHybridTap(heldFor: Date().timeIntervalSince(downTime), threshold: holdThreshold) {
             currentMode = .toggle
         } else {
             isActive = false

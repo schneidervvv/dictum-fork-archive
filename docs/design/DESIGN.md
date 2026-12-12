@@ -595,13 +595,15 @@ All states are in `voice-bar.html` ("全部状态"). The live demo at the top ru
 | 7 | Polishing 润色中 / 翻译中 | Fn pressed to stop | three bouncing dots + `润色中` (or `翻译中`), the final transcript with a left-to-right shimmer, cancel only | text inserted → Inserted |
 | 8 | Inserted 已插入 | text pasted into the field | collapses to a pill: green check (pop), `已插入` + `32 字` / `18 words` | fades out after 1.2 s |
 | 9 | Copied 已复制 | no focused text field | copy symbol, `已复制，没有找到输入框`, key cap `⌘V` | 3 s |
-| 10 | Error, recovered | polish or translation failed | warning triangle (amber), `润色失败，已插入原文` (translation: `翻译失败，已插入原话`), `重试` (re-runs polishing or translation and replaces the inserted text when the field still holds it; otherwise copies) | 4 s |
+| 10 | Error, recovered | polish or translation failed | warning triangle (amber), `润色失败，已插入原文` (translation: `翻译失败，已插入原话`), `重试` (re-runs polishing or translation and replaces the inserted text when the field still holds it; otherwise copies) | 8 s |
 | 11 | Error, blocking | mic unavailable or permission missing | red mic symbol, `无法使用麦克风`, `打开设置`, close button | user closes or acts |
-| 12 | No speech 没有声音 | stopped with only silence | dim mic symbol, `没有听到声音`; no history record | 2 s |
+| 12 | No speech 没有声音 | stopped with only silence | dim mic symbol, `没有听到声音`; no history record | 8 s |
 | 13 | Model downloading | Fn pressed before the local model is ready and no cloud engine is set | progress ring, `语音模型下载中 62%`, `查看` opens Speech | 3 s; recording does not start |
-| 14 | Offline or no AI key | recognition worked but polishing could not run | cloud symbol, `未连接 AI 模型，已插入原文`, `设置` opens AI Models | 4 s |
+| 14 | Offline or no AI key | recognition worked but polishing could not run | cloud symbol, `未连接 AI 模型，已插入原文`, `设置` opens AI Models | 8 s |
 | 15 | Countdown | recording reaches 8:00 | amber progress ring draining over 60 s, timer turns amber and counts down `0:42` | at 9:00 stops automatically → Polishing, everything kept |
-| 16 | Cancelled 已取消 | Esc while listening or polishing | `已取消` + `恢复`, a thin line drains along the bottom over 3 s | 3 s fade; the recording stays in History as a cancelled record; `恢复` processes and inserts it |
+| 16 | Cancelled 已取消 | Esc while listening or polishing | `已取消` + `恢复`, a 2pt white @ 45% line inside the pill, inset 22pt (the corner radius) from each end and 3pt from the bottom, drains from the right over 3 s | 3 s fade; the recording stays in History as a cancelled record; `恢复` processes and inserts it |
+
+Every other timed error (for example an insertion or recognition failure) also stays at least 8 s; a long message stays longer, up to 12 s. Success states (8, 9) keep their shorter times.
 
 Transitions between states animate the container size with `spring` and cross-fade the contents (0.2 s). Never re-create the panel between states.
 

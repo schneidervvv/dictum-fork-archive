@@ -21,6 +21,8 @@
     "When held" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "When held" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "按住快捷键" } } } },
     "Push to talk" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Push to talk" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "按住说话，松开结束" } } } },
     "Off" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Off" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "不使用" } } } },
+    "Hold delay" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Hold delay" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "按住判定时间" } } } },
+    "%@ s" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "%@ s" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%@ 秒" } } } },
     "External keyboard" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "External keyboard" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "外接键盘" } } } },
     "Add Backup Shortcut" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Add Backup Shortcut" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "添加备用快捷键" } } } },
     "Remove" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Remove" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "移除" } } } },

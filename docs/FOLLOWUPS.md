@@ -16,3 +16,7 @@
 - **打开 Magpie 详情时状态点仍可能为绿色**：Magpie 关闭后重新打开详情，页面显示「Magpie 没有运行」，但只更新了 `magpieRunning`，没有记录失败；点击「测试连接」后状态点才变红。影响：低。位置：`dictum/Dictum/Pages/AIModelsPage.swift:275`（cd332f6a）。出处：PR #52 第 2 轮审查 Consider 1。证据：无，只有文字描述。记录时间：2026-12-12。
 - **模型接口返回空列表时保留旧模型清单**：用户在 Magpie 关闭全部模型后，`/v1/models` 成功返回空数组，插件仍保留旧清单。可选做法：区分有效的空清单和请求失败。影响：低。位置：`dictumPluginSDK/Plugins/OpenAICompatiblePlugin/OpenAICompatiblePlugin.swift:721`（cd332f6a）。出处：PR #52 第 2 轮审查 Consider 2。证据：无，只有文字描述。记录时间：2026-12-12。
 - **添加预设时写入密钥失败会留下无主配置**：密钥文件写入失败时，新配置已经保存，但页面没有添加对应行；再次添加得到「Magpie 2」。可选做法：写入失败时撤销新配置。影响：低。位置：`dictumPluginSDK/Plugins/OpenAICompatiblePlugin/OpenAICompatiblePlugin.swift:689`（cd332f6a）。出处：PR #52 第 2 轮审查 Consider 3。证据：无，只有文字描述。记录时间：2026-12-12。
+
+## 快捷键
+
+- **两项按住判定测试只有约 100 ms 的调度余量**：`testSixTenthsSettingHalfSecondReleaseKeepsRecording` 与 `testChangedSettingAppliesToTheNextPress` 在 0.6 秒判定时间下真实等待 500 ms 后断言仍是轻按；并行测试导致主线程唤醒延迟超过 100 ms 时会误判为按住而失败。可选做法：注入时钟，或加大等待与判定时间的差距。影响：开发。位置：`dictumTests/Dictum/VoiceBar/HybridHotkeyTimingTests.swift:109`、`:140`（b9628e2b）。出处：PR #53 第 2 轮审查 Consider 1。证据：无，只有文字描述。记录时间：2026-12-12。

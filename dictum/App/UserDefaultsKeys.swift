@@ -22,6 +22,7 @@ enum UserDefaultsKeys {
     static let silenceAlertEnabled = "silenceAlertEnabled"
     static let silenceAlertSeconds = "silenceAlertSeconds"
     static let dictationHotkeysPaused = "dictationHotkeysPaused"
+    static let hotkeyHoldThreshold = "hotkeyHoldThreshold"
     static let transcribeShortQuietClipsAggressively = "transcribeShortQuietClipsAggressively"
     static let microphoneBoostEnabled = "microphoneBoostEnabled"
     static let cancellationBehavior = "cancellationBehavior"

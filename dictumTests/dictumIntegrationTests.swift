@@ -21873,7 +21873,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     func testHybridModifierHoldDoesNotStartBeforeDelay() async throws {
         let service = HotkeyService()
         service.suspendMonitoring()
-        service.hybridModifierHoldActivationDelay = 0.05
+        try setHoldThreshold(0.15, on: service)
 
         service.setHotkeyForTesting(controlModifierHotkey(), for: .hybrid)
 
@@ -21893,7 +21893,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
 
         currentFlags = []
         XCTAssertFalse(service.processEventForTesting(keyUp, source: .monitor))
-        try await Task.sleep(for: .milliseconds(60))
+        try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(startCount, 0)
         XCTAssertNil(service.currentMode)
     }
@@ -21902,7 +21902,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     func testHybridModifierShortTapDoesNotToggleDictation() async throws {
         let service = HotkeyService()
         service.suspendMonitoring()
-        service.hybridModifierHoldActivationDelay = 0.02
+        try setHoldThreshold(0.15, on: service)
 
         service.setHotkeyForTesting(controlModifierHotkey(), for: .hybrid)
 
@@ -21920,7 +21920,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         XCTAssertFalse(service.processEventForTesting(keyDown, source: .monitor))
         currentFlags = []
         XCTAssertFalse(service.processEventForTesting(keyUp, source: .monitor))
-        try await Task.sleep(for: .milliseconds(50))
+        try await Task.sleep(for: .milliseconds(200))
 
         XCTAssertEqual(startCount, 0)
         XCTAssertEqual(stopCount, 0)
@@ -21959,7 +21959,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     func testHybridModifierShortcutCancelsPendingHold() async throws {
         let service = HotkeyService()
         service.suspendMonitoring()
-        service.hybridModifierHoldActivationDelay = 0.02
+        try setHoldThreshold(0.15, on: service)
 
         service.setHotkeyForTesting(controlModifierHotkey(), for: .hybrid)
 
@@ -21976,7 +21976,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         XCTAssertFalse(service.processEventForTesting(keyDown, source: .monitor))
         XCTAssertFalse(service.processEventForTesting(shortcutKeyDown, source: .monitor))
 
-        try await Task.sleep(for: .milliseconds(50))
+        try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(startCount, 0)
         XCTAssertNil(service.currentMode)
 
@@ -21988,7 +21988,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     func testEscapeCancelsPendingHybridModifierHold() async throws {
         let service = HotkeyService()
         service.suspendMonitoring()
-        service.hybridModifierHoldActivationDelay = 0.02
+        try setHoldThreshold(0.15, on: service)
 
         service.setHotkeyForTesting(controlModifierHotkey(), for: .hybrid)
 
@@ -22007,7 +22007,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         XCTAssertFalse(service.processEventForTesting(keyDown, source: .monitor))
         XCTAssertFalse(service.processEventForTesting(escape, source: .monitor))
 
-        try await Task.sleep(for: .milliseconds(50))
+        try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(cancelCount, 0)
         XCTAssertEqual(startCount, 0)
         XCTAssertNil(service.currentMode)
@@ -22020,7 +22020,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     func testHybridModifierHoldStartsAfterDelayAndShortReleaseTogglesDictation() async throws {
         let service = HotkeyService()
         service.suspendMonitoring()
-        service.hybridModifierHoldActivationDelay = 0.02
+        try setHoldThreshold(0.15, on: service)
 
         service.setHotkeyForTesting(controlModifierHotkey(), for: .hybrid)
 
@@ -22056,7 +22056,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     func testHybridModifierLongHoldStopsAfterRelease() async throws {
         let service = HotkeyService()
         service.suspendMonitoring()
-        service.hybridModifierHoldActivationDelay = 0.02
+        try setHoldThreshold(0.15, on: service)
 
         service.setHotkeyForTesting(controlModifierHotkey(), for: .hybrid)
 
@@ -22094,7 +22094,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     func testHybridModifierHoldReportsPressTimeAsRequestTimestamp() async throws {
         let service = HotkeyService()
         service.suspendMonitoring()
-        service.hybridModifierHoldActivationDelay = 0.02
+        try setHoldThreshold(0.15, on: service)
 
         service.setHotkeyForTesting(controlModifierHotkey(), for: .hybrid)
         service.modifierFlagsStateProvider = { .control }
@@ -23122,6 +23122,13 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
             modifierFlags: 0,
             isFn: true
         )
+    }
+
+    @MainActor
+    private func setHoldThreshold(_ seconds: TimeInterval, on service: HotkeyService) throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "HotkeyHoldThreshold.\(UUID().uuidString)"))
+        defaults.set(seconds, forKey: UserDefaultsKeys.hotkeyHoldThreshold)
+        service.holdThresholdDefaults = defaults
     }
 
     @MainActor

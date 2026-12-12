@@ -145,7 +145,7 @@ See section 7.
 | Key | Action |
 |---|---|
 | Fn (tap) | Start dictation; tap again to stop and insert |
-| Fn (hold > 0.35 s) | Push to talk: release to stop and insert |
+| Fn (held at least the current hold delay, default 0.35 s) | Push to talk: release to stop and insert |
 | Fn + Left Shift | Start translation; Fn stops |
 | Esc | Cancel while the voice bar is listening or processing |
 | ⌘1 … ⌘7 | Switch sidebar pages when the main window is key |
@@ -358,7 +358,7 @@ Apps not covered use the global style. A per-app row wins over a group that cont
 
 **Layout.** Grouped form, max width 600, sections in this order:
 
-1. **快捷键 Shortcuts.** `听写` [fn] · `翻译` [fn][左 ⇧] · `取消` [esc] (fixed) · `按住快捷键` popup (`按住说话，松开结束` / `不使用`) · `外接键盘` [右 ⌥] with a remove button, or an `添加备用快捷键` button when empty. Footer: `外接键盘没有 fn 键时，用这个备用快捷键听写。` Clicking a key cap enters recording: accent ring, caps dim, caption `按下新快捷键`; Esc or 3 s without input restores the old value. Conflicts show inline `这个快捷键已被“{app}”使用` in `danger`.
+1. **快捷键 Shortcuts.** `听写` [fn] · `翻译` [fn][左 ⇧] · `取消` [esc] (fixed) · `按住快捷键` popup (`按住说话，松开结束` / `不使用`) · `按住判定时间` slider (160pt wide, 0.15–1.0 s, step 0.05 s, default 0.35 s) with the current value right of it in `textSecondary` monospaced digits (`0.35 秒` / `0.35 s`); a press held at least the current hold delay is push to talk, a shorter one toggles dictation, and a Control-only shortcut starts recording only after this long; each press reads the setting once at key-down, so a change applies to the next press · `外接键盘` [右 ⌥] with a remove button, or an `添加备用快捷键` button when empty. Footer: `外接键盘没有 fn 键时，用这个备用快捷键听写。` Clicking a key cap enters recording: accent ring, caps dim, caption `按下新快捷键`; Esc or 3 s without input restores the old value. Conflicts show inline `这个快捷键已被“{app}”使用` in `danger`.
 2. **润色强度 Polish strength.** Three selectable option cards in a row: `轻度` (`去掉「嗯」「那个」等口头禅和重复的词，其余照原话`), `标准` (`说错后改口的，只留改正后的说法；分好段落和列表；语气按风格调整`, default), `重写` (`按风格把整段话重新组织成通顺的文字`). Below, a well with `你说：…` and `写出：…` for the selected level. What each level takes from the resolved style (§5.4): sign-off and extra instructions at every level; formality, tone and emoji at `标准` and `重写`, where `标准` adjusts word choice, tone and emoji inside the speaker's own sentence structure and `重写` may reorganize the wording. A sign-off the style asks for is always at the end of the inserted text: when the model leaves it out, dictum appends it.
 3. **翻译语言 Translation languages.** First row `说话语言` popup: `自动识别` plus every language the speech engine supports, default `中文（简体）`. Below it, `翻译成`: a reorderable target list with drag grips; the first row carries a `默认` badge; hover shows a remove button; last row `添加语言` (the spoken language is not offered as a target). Default list: `English`. Footer: `第一个是默认目标语言。拖动可以调整顺序，语音条上按这个顺序显示。`
 4. **声音 Sound.** `麦克风` with a 12-segment live level meter and device popup (`自动（{device}）`); `提示音` switch; `听写时暂停其他声音` switch; `无声提醒` row: a 140pt slider (2–15 s, step 1 s), the value (`5 秒` / `5 s`) at its right, then a switch. Default on at 5 s. When the switch is off, the slider is disabled and the value turns `textTertiary`. When on, the voice bar shows state 3a (§6.4).
@@ -372,6 +372,7 @@ Apps not covered use the global style. A per-app row wins over a group that cont
 | 通用 | General |
 | 快捷键 / 听写 / 翻译 / 取消 | Shortcuts / Dictate / Translate / Cancel |
 | 按住快捷键：按住说话，松开结束 / 不使用 | When held: Push to talk / Off |
+| 按住判定时间 / {n} 秒 | Hold delay / {n} s |
 | 外接键盘 / 添加备用快捷键 | External keyboard / Add Backup Shortcut |
 | 外接键盘没有 fn 键时，用这个备用快捷键听写。 | Use this shortcut on keyboards without an fn key. |
 | 按下新快捷键 | Press new shortcut |

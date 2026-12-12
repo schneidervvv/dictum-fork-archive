@@ -401,13 +401,12 @@ extension VoiceBarState.Destination {
     }
 }
 
-private extension VoiceBarState {
+extension VoiceBarState {
     var feedbackLifetime: TimeInterval? {
         let lifetime: TimeInterval? = switch self {
         case .inserted: 1.2
         case .copied, .downloading, .notDownloaded: 3
-        case .recoveredError, .translationFailed, .noAI: 4
-        case .noSpeech: 2
+        case .recoveredError, .translationFailed, .noAI, .noSpeech: DictationViewModel.errorFeedbackMinimumDuration
         case .blockingError, .modelFailed: .infinity
         default: nil
         }
@@ -418,6 +417,9 @@ private extension VoiceBarState {
 #endif
         return lifetime
     }
+}
+
+private extension VoiceBarState {
     var collapsedWidth: CGFloat {
         switch self {
         case .inserted, .cancelled, .noSpeech: 220
@@ -460,11 +462,14 @@ struct VoiceBarView: View {
         .frame(width: model.contentSize.width, height: model.contentSize.height, alignment: .bottom)
         .foregroundStyle(.white)
         .background { VoiceBarMaterial().overlay(.black.opacity(0.55)) }
-        .clipShape(RoundedRectangle(cornerRadius: model.state.showsTranscript ? 20 : 22))
-        .overlay { RoundedRectangle(cornerRadius: model.state.showsTranscript ? 20 : 22).strokeBorder(.white.opacity(0.14), lineWidth: 0.5) }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+        .overlay { RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(.white.opacity(0.14), lineWidth: 0.5) }
         .overlay(alignment: .bottomLeading) {
             if case .cancelled(let remaining) = model.state {
-                Capsule().fill(.white.opacity(0.45)).frame(width: model.contentSize.width * remaining, height: 2).padding(.bottom, 1)
+                // 两端各让出一个圆角半径，横线整条落在药丸的直边上方。
+                Capsule().fill(.white.opacity(0.45))
+                    .frame(width: (model.contentSize.width - 2 * cornerRadius) * remaining, height: 2)
+                    .padding(.leading, cornerRadius).padding(.bottom, 3)
             }
         }
         .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.42, dampingFraction: 0.78), value: model.state)
@@ -495,6 +500,8 @@ struct VoiceBarView: View {
             .onAppear { proxy.scrollTo("transcript", anchor: .bottom) }
         }
     }
+
+    private var cornerRadius: CGFloat { model.state.showsTranscript ? 20 : 22 }
 
     private var isPolishing: Bool {
         if case .polishing = model.state { return true }

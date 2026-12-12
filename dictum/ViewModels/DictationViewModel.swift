@@ -286,6 +286,8 @@ final class DictationViewModel: ObservableObject {
 
     /// Long enough to focus another text field before clicking Insert. Hovering pauses it.
     static let undeliveredTranscriptFeedbackDuration: TimeInterval = 30
+    /// 报错和警告提示至少停留这么久，用户来得及读完。
+    nonisolated static let errorFeedbackMinimumDuration: TimeInterval = 8
 
     private struct PendingHotkeyDictationStart {
         let forcedWorkflowId: UUID?
@@ -3759,7 +3761,7 @@ final class DictationViewModel: ObservableObject {
                     showNotchFeedback(
                         message: fallbackMessage,
                         icon: "exclamationmark.triangle.fill",
-                        duration: 4.0
+                        duration: Self.errorFeedbackMinimumDuration
                     )
                     // The text was delivered, so this stays a warning banner (the failure is
                     // already in the Error Log above), but the menu bar keeps it with a way to
@@ -5593,6 +5595,7 @@ final class DictationViewModel: ObservableObject {
         errorCategory: String = "general",
         action: ActionFeedbackAction? = nil
     ) {
+        let duration = isError ? max(duration, Self.errorFeedbackMinimumDuration) : duration
         actionFeedbackMessage = message
         actionFeedbackIcon = icon
         actionFeedbackIsError = isError
@@ -5726,11 +5729,10 @@ final class DictationViewModel: ObservableObject {
     ) {
         soundService.play(.error, enabled: soundFeedbackEnabled)
         let settingsAction = settingsTab.map(ActionFeedbackAction.openSettings)
-        // Setup errors need time to read and reach the button; transient errors stay brief.
         // Long messages, such as a provider's own error text, get reading time on top.
         let duration = Self.errorFeedbackDuration(
             message: message,
-            baseDuration: settingsAction == nil ? 3.0 : 8.0
+            baseDuration: Self.errorFeedbackMinimumDuration
         )
         if let recoveryPreservation {
             showRecoveryAwareFeedback(

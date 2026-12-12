@@ -17,13 +17,42 @@ enum ProviderConfiguration {
                   let provider = loaded.instance as? any LLMProviderPlugin else { return nil }
             return Choice(id: provider.llmProviderId, name: displayName(provider))
         }
-        let selector = NSSelectorFromString("dictumPresets")
-        let presets = compatiblePlugin?.responds(to: selector) == true
-            ? compatiblePlugin?.perform(selector)?.takeUnretainedValue() as? [[String: String]] ?? [] : []
         return native + presets.compactMap { value in
             guard let id = value["id"], let name = value["name"] else { return nil }
             return Choice(id: id, name: localizedName(name), preset: true)
         } + [Choice(id: "custom", name: String(localized: "OpenAI Compatible", table: "DictumStyle"), preset: true)]
+    }
+    static var presets: [[String: String]] {
+        let selector = NSSelectorFromString("dictumPresets")
+        guard compatiblePlugin?.responds(to: selector) == true else { return [] }
+        return compatiblePlugin?.perform(selector)?.takeUnretainedValue() as? [[String: String]] ?? []
+    }
+    /// 兼容接口配置按接口地址的主机名和端口对应到预设，用户自填的地址也能认出供应商。
+    static func presetID(providerID: String) -> String? {
+        // 只传 id 的 configure 调用不写入任何配置，也不触发能力变更通知，仅返回当前配置快照。
+        guard providerID.hasPrefix("openai-compatible"),
+              let snapshot = try? configure(["id": providerID]),
+              let baseURL = snapshot["url"] as? String else { return nil }
+        return presetID(baseURL: baseURL, presets: presets)
+    }
+    /// 端口参与比较：Magpie 在 127.0.0.1 上，本机其他兼容服务（如 Ollama）不能被认成 Magpie。
+    static func presetID(baseURL: String, presets: [[String: String]]) -> String? {
+        guard let url = URL(string: baseURL), let host = url.host?.lowercased() else { return nil }
+        return presets.first { value in
+            guard let presetURL = URL(string: value["url"] ?? "") else { return false }
+            return presetURL.host?.lowercased() == host && presetURL.port == url.port
+        }?["id"]
+    }
+    /// Magpie 的 `/api/hello` 返回 `{"name":"magpie"}`；连不上或回应的是其他服务时都算没有运行。
+    static func magpieIsRunning(baseURL: String, session: URLSession = .shared) async -> Bool {
+        guard var components = URLComponents(string: baseURL) else { return false }
+        components.path = "/api/hello"
+        components.query = nil
+        guard let url = components.url,
+              let (data, response) = try? await session.data(for: URLRequest(url: url, timeoutInterval: 3)),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return body["name"] as? String == "magpie"
     }
     static func displayName(_ provider: any LLMProviderPlugin) -> String {
         switch type(of: provider).pluginId {

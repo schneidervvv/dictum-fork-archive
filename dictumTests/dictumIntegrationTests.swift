@@ -9895,6 +9895,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
 
         MockTranscriptionPlugin.reset()
         MockTranscriptionPlugin.setResponseText("Ready to send press enter.")
+        let keepClipboardKey = UserDefaultsKeys.keepPolishedTextOnClipboard
+        let originalKeepClipboard = UserDefaults.standard.object(forKey: keepClipboardKey)
+        defer { Self.restoreUserDefault(originalKeepClipboard, forKey: keepClipboardKey) }
         dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
         let context = try XCTUnwrap(dictationContext)
         context.dictationViewModel.preserveClipboard = false
@@ -10218,7 +10221,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         let defaults = UserDefaults.standard
         let keys = [UserDefaultsKeys.historyEnabled, UserDefaultsKeys.saveAudioWithHistory,
                     UserDefaultsKeys.liveFieldTranscriptEnabled, UserDefaultsKeys.preserveClipboard,
-                    UserDefaultsKeys.targetAppCorrectionLearningEnabled]
+                    UserDefaultsKeys.keepPolishedTextOnClipboard, UserDefaultsKeys.targetAppCorrectionLearningEnabled]
         let originals = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, originals) { Self.restoreUserDefault(value, forKey: key) }
@@ -10242,6 +10245,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         }
         let context = Self.makeDictationContext(appSupportDirectory: directory, browserURLResolver: resolver)
         context.dictationViewModel.preserveClipboard = !usesWebPaste
+        context.dictationViewModel.keepPolishedTextOnClipboard = usesWebPaste
         defer { context.dictationViewModel.flushPendingPostInsertionPersistence() }
         context.dictionaryService.addEntry(type: .correction, original: "hello", replacement: "Processed greeting")
         let insertion = context.textInsertionService

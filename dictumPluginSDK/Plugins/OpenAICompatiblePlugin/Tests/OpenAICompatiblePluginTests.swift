@@ -26,6 +26,110 @@ final class OpenAICompatiblePluginTests: XCTestCase {
         XCTAssertEqual(plugin.profileSnapshots.count, 6)
     }
 
+    /// Magpie 预设连本机网关，自带 magpie- 前缀的密钥，模型留给 /v1/models 的结果。
+    func testMagpiePresetUsesLocalGatewayWithBuiltInKey() throws {
+        let host = try PluginTestHostServices()
+        let plugin = OpenAICompatiblePlugin()
+        plugin.magpieSettingsURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)/settings.json")
+        plugin.activate(host: host)
+        let result = plugin.dictumConfigure(["preset": "magpie"])
+        let id = try XCTUnwrap(result["id"] as? String)
+        let profile = try XCTUnwrap(plugin.profileSnapshot(for: id))
+        XCTAssertEqual(profile.name, "Magpie")
+        XCTAssertEqual(OpenAICompatiblePlugin.requestURL(baseURL: profile.baseURL, path: "/v1/chat/completions", apiVersion: "")?.absoluteString,
+                       "http://127.0.0.1:3425/v1/chat/completions")
+        XCTAssertEqual(host.loadSecret(key: "api-key.\(id)"), "magpie-dictum")
+        XCTAssertEqual(result["hasKey"] as? Bool, true)
+        XCTAssertNil(plugin.selectedLLMModelId(for: id))
+        XCTAssertTrue(plugin.dictumHasCredentials(id).boolValue)
+    }
+
+    func testMagpiePortComesFromSettingsFileWithDefault() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let settings = folder.appendingPathComponent("settings.json")
+
+        XCTAssertEqual(OpenAICompatiblePlugin.magpiePort(settingsURL: settings), 3425)
+        try Data(#"{"theme":"system","lang":"zh"}"#.utf8).write(to: settings)
+        XCTAssertEqual(OpenAICompatiblePlugin.magpiePort(settingsURL: settings), 3425)
+        try Data(#"{"port":4519,"theme":"system"}"#.utf8).write(to: settings)
+        XCTAssertEqual(OpenAICompatiblePlugin.magpiePort(settingsURL: settings), 4519)
+    }
+
+    /// Magpie 文档：设置了 XDG_CONFIG_HOME 时设置文件在 $XDG_CONFIG_HOME/magpie/settings.json。
+    func testMagpieSettingsFileFollowsXDGConfigHome() {
+        XCTAssertEqual(OpenAICompatiblePlugin.magpieSettingsURL(environment: ["XDG_CONFIG_HOME": "/Users/kai/.xdg"]).path,
+                       "/Users/kai/.xdg/magpie/settings.json")
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        XCTAssertEqual(OpenAICompatiblePlugin.magpieSettingsURL(environment: [:]).path, "\(home)/.config/magpie/settings.json")
+        XCTAssertEqual(OpenAICompatiblePlugin.magpieSettingsURL(environment: ["XDG_CONFIG_HOME": ""]).path,
+                       "\(home)/.config/magpie/settings.json")
+    }
+
+    /// 读取预设（界面每次刷新都会读）不读文件；端口在插件启用时读取，添加 Magpie 时再读一次。
+    func testMagpiePortIsReadOnActivationAndWhenAddingNotOnEveryPresetRead() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let settings = folder.appendingPathComponent("settings.json")
+        try Data(#"{"port":4519}"#.utf8).write(to: settings)
+        let plugin = OpenAICompatiblePlugin()
+        plugin.magpieSettingsURL = settings
+        plugin.activate(host: try PluginTestHostServices())
+        func magpieURL() -> String? { plugin.dictumPresets.first { $0["id"] == "magpie" }?["url"] }
+        XCTAssertEqual(magpieURL(), "http://127.0.0.1:4519/v1")
+
+        try Data(#"{"port":5120}"#.utf8).write(to: settings)
+        XCTAssertEqual(magpieURL(), "http://127.0.0.1:4519/v1")
+
+        let id = try XCTUnwrap(plugin.dictumConfigure(["preset": "magpie"])["id"] as? String)
+        XCTAssertEqual(plugin.profileSnapshot(for: id)?.baseURL, "http://127.0.0.1:5120")
+        XCTAssertEqual(magpieURL(), "http://127.0.0.1:5120/v1")
+    }
+
+    /// 从预设创建的配置记住预设 id，之后改了地址也不变；自定义配置即使指向同一地址也没有预设 id。
+    func testProfileRemembersThePresetItWasCreatedFrom() throws {
+        let host = try PluginTestHostServices()
+        let plugin = OpenAICompatiblePlugin()
+        plugin.magpieSettingsURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)/settings.json")
+        plugin.activate(host: host)
+        let magpie = plugin.dictumConfigure(["preset": "magpie"])
+        let magpieID = try XCTUnwrap(magpie["id"] as? String)
+        XCTAssertEqual(magpie["preset"] as? String, "magpie")
+        let moved = plugin.dictumConfigure(["id": magpieID, "url": "http://127.0.0.1:4519/v1"])
+        XCTAssertEqual(moved["preset"] as? String, "magpie")
+
+        let custom = plugin.dictumConfigure(["preset": "custom", "name": "OpenAI Compatible"])
+        let customID = try XCTUnwrap(custom["id"] as? String)
+        let pointed = plugin.dictumConfigure(["id": customID, "url": "http://127.0.0.1:3425/v1"])
+        XCTAssertEqual(pointed["preset"] as? String, "")
+
+        let reloaded = OpenAICompatiblePlugin()
+        reloaded.activate(host: host)
+        XCTAssertEqual(reloaded.profileSnapshot(for: magpieID)?.presetId, "magpie")
+        XCTAssertEqual(reloaded.profileSnapshot(for: customID)?.presetId, "")
+    }
+
+    /// 宿主测试连接前要等模型清单读完：completion 在清单写入之后才调用。
+    func testRefreshModelsCallsCompletionAfterModelsAreStored() async throws {
+        let models = Data(#"{"object":"list","data":[{"id":"deepseek/deepseek-flash","owned_by":"deepseek"},{"id":"openrouter/qwen3-coder:free","owned_by":"openrouter"}]}"#.utf8)
+        PluginHTTPClientTestHarness.configure { _ in
+            PluginHTTPClientMockSession(outcomes: [.success(models, HTTPURLResponse(url: URL(string: "http://127.0.0.1:3425/v1/models")!,
+                                                                                   statusCode: 200, httpVersion: nil, headerFields: nil)!)])
+        }
+        defer { PluginHTTPClientTestHarness.reset() }
+        let plugin = OpenAICompatiblePlugin()
+        plugin.magpieSettingsURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString)/settings.json")
+        plugin.activate(host: try PluginTestHostServices())
+        let id = try XCTUnwrap(plugin.dictumConfigure(["preset": "magpie"])["id"] as? String)
+
+        await withCheckedContinuation { continuation in
+            plugin.dictumRefreshModels(id) { continuation.resume() }
+        }
+        XCTAssertEqual(plugin.supportedModels(for: id).map(\.id), ["deepseek/deepseek-flash", "openrouter/qwen3-coder:free"])
+    }
+
     /// AI 模型页给「自定义」供应商传入本地化基础名，第二个自动编号。
     func testCustomProfileUsesProvidedLocalizedName() throws {
         let host = try PluginTestHostServices()

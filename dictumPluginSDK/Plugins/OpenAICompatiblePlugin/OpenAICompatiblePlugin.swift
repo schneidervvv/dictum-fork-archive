@@ -176,6 +176,8 @@ struct OpenAICompatibleProfile: Codable, Equatable, Identifiable, Sendable {
     var llmAPIModeRaw: String
     var reasoningEffortRaw: String
     var serverKindRaw: String
+    /// 从 dictum 预设创建时记下的预设 id（如 "magpie"），其他配置为空。
+    var presetId: String
 
     static let defaultChatRequestTimeout: TimeInterval = 30
     static let minChatRequestTimeout: TimeInterval = 5
@@ -199,6 +201,7 @@ struct OpenAICompatibleProfile: Codable, Equatable, Identifiable, Sendable {
         case llmAPIModeRaw
         case reasoningEffortRaw
         case serverKindRaw
+        case presetId
     }
 
     init(
@@ -218,7 +221,8 @@ struct OpenAICompatibleProfile: Codable, Equatable, Identifiable, Sendable {
         uploadFormatRaw: String = OpenAICompatibleUploadFormat.auto.rawValue,
         llmAPIModeRaw: String = OpenAICompatibleLLMAPI.chatCompletions.rawValue,
         reasoningEffortRaw: String = OpenAICompatibleReasoningEffort.providerDefault.rawValue,
-        serverKindRaw: String = OpenAICompatibleServerKind.generic.rawValue
+        serverKindRaw: String = OpenAICompatibleServerKind.generic.rawValue,
+        presetId: String = ""
     ) {
         self.id = id
         self.name = name
@@ -237,6 +241,7 @@ struct OpenAICompatibleProfile: Codable, Equatable, Identifiable, Sendable {
         self.llmAPIModeRaw = llmAPIModeRaw
         self.reasoningEffortRaw = reasoningEffortRaw
         self.serverKindRaw = serverKindRaw
+        self.presetId = presetId
     }
 
     init(from decoder: Decoder) throws {
@@ -270,6 +275,7 @@ struct OpenAICompatibleProfile: Codable, Equatable, Identifiable, Sendable {
         // default to generic so they keep using /v1/models with no behavior change.
         serverKindRaw = try container.decodeIfPresent(String.self, forKey: .serverKindRaw)
             ?? OpenAICompatibleServerKind.generic.rawValue
+        presetId = try container.decodeIfPresent(String.self, forKey: .presetId) ?? ""
     }
 
     var isDefault: Bool { id == Self.defaultId }
@@ -420,6 +426,7 @@ final class OpenAICompatiblePlugin: NSObject,
         self.host = host
         profiles = loadProfiles(from: host)
         persistProfiles(notify: false)
+        reloadMagpiePort()
     }
 
     func deactivate() {
@@ -639,15 +646,28 @@ final class OpenAICompatiblePlugin: NSObject,
             ["id": "zhipu", "name": "智谱", "url": "https://open.bigmodel.cn/api/paas/v4", "model": "glm-5.3", "source": "https://docs.bigmodel.cn/api-reference/模型-api/对话补全"],
             ["id": "siliconflow", "name": "硅基流动", "url": "https://api.siliconflow.cn/v1", "model": "deepseek-ai/DeepSeek-V4-Flash", "source": "https://docs.siliconflow.cn/docs/api/chat-completions-post"],
             // Magpie 是本机网关，模型清单随用户在 Magpie 里接入的账号变化，因此不预设模型，由 /v1/models 读取。
-            ["id": "magpie", "name": "Magpie", "url": "http://127.0.0.1:\(Self.magpiePort())/v1", "key": "magpie-dictum", "source": "https://usemagpie.ai/docs/zh/integrate"]
+            ["id": "magpie", "name": "Magpie", "url": "http://127.0.0.1:\(magpiePort)/v1", "key": "magpie-dictum", "source": "https://usemagpie.ai/docs/zh/integrate"]
         ]
     }
 
-    static let magpieSettingsURL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent(".config/magpie/settings.json")
+    /// 界面每次刷新都会读取预设，所以端口只在插件启用和添加 Magpie 时从设置文件读取。
+    private var magpiePort = 3425
+    var magpieSettingsURL = OpenAICompatiblePlugin.magpieSettingsURL()
+
+    private func reloadMagpiePort() {
+        magpiePort = Self.magpiePort(settingsURL: magpieSettingsURL)
+    }
+
+    /// Magpie 的设置文件在 `$XDG_CONFIG_HOME/magpie/settings.json`，没有设置该变量时在 `~/.config/magpie/settings.json`。
+    static func magpieSettingsURL(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
+        if let configHome = environment["XDG_CONFIG_HOME"], !configHome.isEmpty {
+            return URL(fileURLWithPath: configHome, isDirectory: true).appendingPathComponent("magpie/settings.json")
+        }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/magpie/settings.json")
+    }
 
     /// Magpie 把自定义端口写在 settings.json 的 port 字段，没有该字段时使用默认端口 3425。
-    static func magpiePort(settingsURL: URL = magpieSettingsURL) -> Int {
+    static func magpiePort(settingsURL: URL) -> Int {
         guard let data = try? Data(contentsOf: settingsURL),
               let settings = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let port = settings["port"] as? Int, (1...65535).contains(port) else { return 3425 }
@@ -662,11 +682,13 @@ final class OpenAICompatiblePlugin: NSObject,
             guard profile(for: existing) != nil else { return ["error": "Unknown profile"] }
             id = existing
         } else {
+            if values["preset"] as? String == "magpie" { reloadMagpiePort() }
             let preset = dictumPresets.first { $0["id"] == values["preset"] as? String }
             guard preset != nil || values["preset"] as? String == "custom" else { return ["error": "Unknown preset"] }
             // 宿主在「自定义」预设上把本地化后的显示名放在 name 里，照原样命名新配置。
             let created = addProfile(named: preset?["name"] ?? (values["name"] as? String) ?? "OpenAI Compatible")
             id = created.id
+            if let presetId = preset?["id"] { updateProfile(id) { $0.presetId = presetId } }
             if let url = preset?["url"] { setBaseURL(url, for: id) }
             if let model = preset?["model"] { selectLLMModel(model, for: id) }
             if let key = preset?["key"] {
@@ -682,7 +704,7 @@ final class OpenAICompatiblePlugin: NSObject,
         if let model = values["model"] as? String { selectLLMModel(model, for: id) }
         if values.count > 1 || values["id"] == nil { host?.notifyCapabilitiesChanged() }
         guard let snapshot = profile(for: id) else { return ["error": "Unknown profile"] }
-        return ["id": id, "name": snapshot.displayName, "url": snapshot.baseURL,
+        return ["id": id, "name": snapshot.displayName, "url": snapshot.baseURL, "preset": snapshot.presetId,
                 "model": snapshot.selectedLLMModelId, "hasKey": hasApiKey(for: id), "modelsKnown": !snapshot.fetchedModels.isEmpty]
     }
 
@@ -692,11 +714,12 @@ final class OpenAICompatiblePlugin: NSObject,
         host?.notifyCapabilitiesChanged()
     }
 
-    @objc func dictumRefreshModels(_ profileId: String) {
+    /// 读取完成后调用 completion，宿主可以等模型清单更新后再继续（例如测试连接）。
+    @objc func dictumRefreshModels(_ profileId: String, completion: @escaping @Sendable () -> Void) {
         Task { @MainActor in
             let models = await fetchModels(for: profileId)
-            guard !models.isEmpty else { return }
-            setFetchedModels(models, for: profileId)
+            if !models.isEmpty { setFetchedModels(models, for: profileId) }
+            completion()
         }
     }
 

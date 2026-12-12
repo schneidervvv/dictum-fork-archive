@@ -9605,11 +9605,12 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
         let context = try XCTUnwrap(dictationContext)
         let viewModel = context.dictationViewModel
-        let originalEnabled = viewModel.silenceAlertEnabled
-        let originalSeconds = viewModel.silenceAlertSeconds
+        let savedDefaults = [UserDefaultsKeys.silenceAlertEnabled, UserDefaultsKeys.silenceAlertSeconds]
+            .map { ($0, UserDefaults.standard.object(forKey: $0)) }
         defer {
-            viewModel.silenceAlertEnabled = originalEnabled
-            viewModel.silenceAlertSeconds = originalSeconds
+            for (key, value) in savedDefaults {
+                if let value { UserDefaults.standard.set(value, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+            }
         }
         viewModel.silenceAlertEnabled = true
         viewModel.silenceAlertSeconds = 5
@@ -9669,8 +9670,14 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
         let context = try XCTUnwrap(dictationContext)
         let viewModel = context.dictationViewModel
-        let originalEnabled = viewModel.silenceAlertEnabled
-        defer { viewModel.silenceAlertEnabled = originalEnabled }
+        let savedEnabled = UserDefaults.standard.object(forKey: UserDefaultsKeys.silenceAlertEnabled)
+        defer {
+            if let savedEnabled {
+                UserDefaults.standard.set(savedEnabled, forKey: UserDefaultsKeys.silenceAlertEnabled)
+            } else {
+                UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.silenceAlertEnabled)
+            }
+        }
         viewModel.silenceAlertEnabled = false
         context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
         context.audioRecordingService.hasMicrophonePermissionOverride = true

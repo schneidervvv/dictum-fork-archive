@@ -8,6 +8,7 @@
 
 ## 已交付
 
+* 2026-11-10 将 `schneidervvv/dictum` 与 `schneidervvv/dictum-raycast` 转为独立的 GitHub 私有仓库（脱离上游 fork 关系并移除本地 `upstream` 远端），并将 `dictum` 仓库中所有含 `typewhisper` 字样的文件与文件夹名称统一替换为小写 `dictum`（含 `dictum/`、`dictum.xcodeproj`、`dictum.xcscheme`、`dictumTests/`、`dictumPluginSDK/`、`dictumICloudBridge/`、`dictumTranscribeAction/`、`dictumWidgetExtension/`、`dictumWidgetShared/`、`dictum-cli/` 及内部文件），Swift 模块名与代码内类型名保持不变。`ci-checks.sh`、`dependency_coverage.rb`、本地化键检查（2424 处调用 0 缺失）、`dictumPluginSDK` 全部测试、Xcode 路径相关测试套件（476 项通过、0 失败）以及 `dictum Dev.app` 构建签名与启动退出验证全部通过。
 * 2026-11-07 AI 模型空状态供应商网格使用至少 180 pt 的自适应列，区域最大宽度 760 pt；中英文名称保持原有 12 pt 字号并完整单行显示，说明文字仍限制在 520 pt，较窄窗口减少列数，内容超出高度时可滚动。图标与添加供应商行为保持一致。Debug 构建、Qwen 运行库及严格签名检查通过；系统字体测量的最长英文名称连同图标、间距和内边距需要 170 pt，860、940、1040、1280 pt 窗口宽度计算均有余量。没有新增镜像测试、运行 all/Release、安装应用或操作模型缓存。完整应用内的中英文、深浅色与最小窗口布局仍待 Terra 实机验收。记录：`/tmp/dictum-empty-label-fix.md`。
 
 * 2026-11-07 语言设置立即重启的退出回调通过主运行循环发起退出，释放主执行器，使原有本地识别清理任务能够执行并回复 AppKit。实际回调与 `TerminationPreparation` 的隔离 AppKit 进程回归在修复前空闲和识别中两项均超时，修复后两项正常退出，识别中仍等待当前分段结束。新增 `scripts/test-termination-relaunch.py` 及专用进程夹具；已有识别门与启动搜索路径修复保持不变。SDK 测试 711 项、709 通过、2 跳过；定向 Xcode 测试宿主未完成启动，在建立连接前中止，没有执行目标用例。整合版真实语言重启、Qwen 单次插入及练习录音和处理中取消仍由 Terra 验收。触发步骤与验证证据见 `/tmp/dictum-trigger-restart-preparation.md`。
@@ -67,6 +68,6 @@
 ## 关键决策
 
 * 选择 TypeWhisper 作为基础项目：它已有 Qwen3 ASR 插件、流式预览、词典、历史与同步、工作流翻译和几十个供应商插件。Handy、FluidVoice 星数更高，但缺少大部分 V0.1.0 功能。
-* 品牌只改用户可见部分，Swift 模块名和文件夹名保持不变，方便合并上游更新。
+* 文件名、文件夹名和 Xcode 工程名统一使用小写 `dictum`（脱离上游 fork，转为独立私有仓库），Swift 模块名和代码内类型名保持不变。
 * 云端历史使用文件夹同步，默认指向 iCloud Drive，不需要付费苹果开发者账号。
 * 功能开发使用 gpt-6-astra（推理强度 low，阶段 0、5A 和 0B 使用 gpt-6.1-sol），UI/UX 设计和每阶段代码审查使用 Claude，实机测试使用 gpt-6-astra。

@@ -54,8 +54,8 @@ sign_app() {
 }
 
 xcode() {
-  xcodebuild "$@" -project "$repo_root/TypeWhisper.xcodeproj" \
-    -scheme TypeWhisper -configuration "$configuration" \
+  xcodebuild "$@" -project "$repo_root/dictum.xcodeproj" \
+    -scheme dictum -configuration "$configuration" \
     -destination 'platform=macOS,arch=arm64' \
     -derivedDataPath "$derived_data" -skipPackagePluginValidation \
     CODE_SIGN_IDENTITY='-' CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
@@ -89,7 +89,7 @@ test_all() {
     xcode_status=$?
     tail -60 "$receipts/test-build.log" >&2
   fi
-  swift test --package-path "$repo_root/TypeWhisperPluginSDK" \
+  swift test --package-path "$repo_root/dictumPluginSDK" \
     --scratch-path "$repo_root/.build/spm" >"$receipts/sdk-test.log" 2>&1 || sdk_status=$?
   if [[ -d "$receipts/tests.xcresult" ]]; then
     xcrun xcresulttool get test-results summary --path "$receipts/tests.xcresult" \

@@ -45,7 +45,7 @@ fi
 if [[ -z "$release_tag" ]]; then
   version="$(
     sed -n 's/.*MARKETING_VERSION = \([0-9.]*\);.*/\1/p' \
-      "$project_dir/TypeWhisper.xcodeproj/project.pbxproj" |
+      "$project_dir/dictum.xcodeproj/project.pbxproj" |
       head -1
   )"
   release_tag="v${version}-local.$(date -u '+%Y%m%d%H%M%S')"
@@ -69,8 +69,8 @@ echo "Build: $build_number"
 echo "iCloud: enabled through the production bridge"
 
 xcodebuild -resolvePackageDependencies \
-  -project "$project_dir/TypeWhisper.xcodeproj" \
-  -scheme TypeWhisper
+  -project "$project_dir/dictum.xcodeproj" \
+  -scheme dictum
 
 set -o pipefail
 archive_arguments=(

@@ -5,7 +5,7 @@ set -euo pipefail
 CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 ICON_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$ICON_DIR/../../.." && pwd)"
-ASSETS="$REPO/TypeWhisper/Resources/Assets.xcassets"
+ASSETS="$REPO/dictum/Resources/Assets.xcassets"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 

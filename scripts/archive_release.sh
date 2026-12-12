@@ -2,8 +2,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-project="$repo_root/TypeWhisper.xcodeproj"
-scheme="TypeWhisper"
+project="$repo_root/dictum.xcodeproj"
+scheme="dictum"
 team_id="2D8ALY3LCL"
 helper_bundle_id="com.typewhisper.typewhisper-mac"
 app_group="$team_id.com.typewhisper.mac"
@@ -132,8 +132,8 @@ trap cleanup EXIT
 
 decoded_profile="$temporary_dir/profile.plist"
 profile_name=""
-main_entitlements="$repo_root/TypeWhisper/Resources/TypeWhisper.entitlements"
-full_helper_entitlements="$repo_root/TypeWhisperICloudBridge/TypeWhisperICloudBridge.entitlements"
+main_entitlements="$repo_root/dictum/Resources/dictum.entitlements"
+full_helper_entitlements="$repo_root/dictumICloudBridge/dictumICloudBridge.entitlements"
 helper_build_entitlements="$temporary_dir/TypeWhisperICloudBridge-Archive.entitlements"
 # Export without the helper profile, then always embed and re-sign it below.
 cp "$full_helper_entitlements" "$helper_build_entitlements"

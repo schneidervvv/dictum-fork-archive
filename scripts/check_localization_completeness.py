@@ -11,9 +11,9 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CATALOGS = [
-    REPO_ROOT / "TypeWhisper/Resources/Localizable.xcstrings",
+    REPO_ROOT / "dictum/Resources/Localizable.xcstrings",
     *sorted(
-        (REPO_ROOT / "TypeWhisperPluginSDK/Plugins").glob(
+        (REPO_ROOT / "dictumPluginSDK/Plugins").glob(
             "*/Localizable.xcstrings"
         )
     ),

@@ -16,7 +16,7 @@ updates:
 
   - package-ecosystem: "swift"
     # Root discovers the Xcode project; the SDK has its own Package.swift.
-    directories: ["/", "/TypeWhisperPluginSDK"]
+    directories: ["/", "/dictumPluginSDK"]
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 3

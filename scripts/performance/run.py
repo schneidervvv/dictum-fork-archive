@@ -10,15 +10,15 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = [
-    "TypeWhisper/Services/Cloud/WavEncoder.swift",
-    "TypeWhisper/Services/TextDiffService.swift",
-    "TypeWhisper/Services/SpeechPunctuationService.swift",
-    "TypeWhisper/Services/PunctuationRulesLoader.swift",
-    "TypeWhisper/Models/PunctuationRules.swift",
-    "TypeWhisper/Models/DictationPunctuationProfile.swift",
-    "TypeWhisperPluginSDK/Sources/TypeWhisperPluginSDK/PluginManifest.swift",
+    "dictum/Services/Cloud/WavEncoder.swift",
+    "dictum/Services/TextDiffService.swift",
+    "dictum/Services/SpeechPunctuationService.swift",
+    "dictum/Services/PunctuationRulesLoader.swift",
+    "dictum/Models/PunctuationRules.swift",
+    "dictum/Models/DictationPunctuationProfile.swift",
+    "dictumPluginSDK/Sources/dictumPluginSDK/PluginManifest.swift",
 ]
-SDK_SOURCE = "TypeWhisperPluginSDK/Sources/TypeWhisperPluginSDK/HostServices.swift"
+SDK_SOURCE = "dictumPluginSDK/Sources/dictumPluginSDK/HostServices.swift"
 CASES = ["wav-app-10s", "wav-app-60s", "wav-sdk-60s", "wav-sdk-600s",
          "diff-identical", "diff-middle-edit", "diff-last-edit", "diff-rewrite",
          "punctuation-short", "punctuation-long", "punctuation-spaces", "punctuation-cold",
@@ -70,7 +70,7 @@ def main():
         target = scratch / "PluginWavEncoder.swift"
         target.write_text("import Foundation\npublic struct PluginWavEncoder {" + encoder)
         paths.append(str(target))
-        relative = "TypeWhisper/Services/PluginManager.swift"
+        relative = "dictum/Services/PluginManager.swift"
         manager = read(relative)
         hashes[relative] = hashlib.sha256(manager).hexdigest()
         methods = manager.decode().split("    func sortedPluginBundleURLs(", 1)[1].split(
@@ -81,7 +81,7 @@ def main():
         resources = scratch / "rules"
         resources.mkdir()
         for language in ["de", "en", "it", "ja"]:
-            relative = f"TypeWhisper/Resources/PunctuationRules/{language}.json"
+            relative = f"dictum/Resources/PunctuationRules/{language}.json"
             data = read(relative)
             hashes[relative] = hashlib.sha256(data).hexdigest()
             (resources / f"{language}.json").write_bytes(data)

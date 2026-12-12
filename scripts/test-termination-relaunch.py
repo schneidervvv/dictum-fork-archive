@@ -10,7 +10,7 @@ def main():
     root = Path(__file__).resolve().parent.parent
     products = root / ".build/DerivedData/Build/Products/Debug"
     frameworks = products / "dictum Dev.app/Contents/Frameworks"
-    source = (root / "TypeWhisper/Views/GeneralSettingsView.swift").read_text()
+    source = (root / "dictum/Views/GeneralSettingsView.swift").read_text()
     callback = source[source.index("private func completeApplicationRelaunch("):source.index("struct GeneralSettingsView:")]
     fixture = (root / "scripts/fixtures/TerminationRelaunchProbe.swift").read_text()
     sdk = subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip()
@@ -23,7 +23,7 @@ def main():
             "xcrun", "--sdk", "macosx", "swiftc", "-sdk", sdk,
             "-swift-version", "6", "-I", str(products), "-F", str(frameworks),
             "-framework", "TypeWhisperPluginSDK", "-Xlinker", "-rpath", "-Xlinker", str(frameworks),
-            str(main_source), str(root / "TypeWhisper/Dictum/TerminationPreparation.swift"),
+            str(main_source), str(root / "dictum/Dictum/TerminationPreparation.swift"),
             "-o", str(executable),
         ], check=True)
         failures = []

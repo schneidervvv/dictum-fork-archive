@@ -36,22 +36,22 @@ APP_TARGETS = (
     "TypeWhisperTranscribeAction",
 )
 APP_SOURCE_DIRS = (
-    "TypeWhisper/",
-    "typewhisper-cli/",
-    "TypeWhisperICloudBridge/",
-    "TypeWhisperTranscribeAction/",
-    "TypeWhisperWidgetExtension/",
-    "TypeWhisperWidgetShared/",
+    "dictum/",
+    "dictum-cli/",
+    "dictumICloudBridge/",
+    "dictumTranscribeAction/",
+    "dictumWidgetExtension/",
+    "dictumWidgetShared/",
 )
-SDK_SOURCE_DIR = "TypeWhisperPluginSDK/Sources/TypeWhisperPluginSDK/"
-PLUGINS_DIR = "TypeWhisperPluginSDK/Plugins/"
+SDK_SOURCE_DIR = "dictumPluginSDK/Sources/dictumPluginSDK/"
+PLUGINS_DIR = "dictumPluginSDK/Plugins/"
 SOURCE_SUFFIXES = (".swift", ".h", ".c", ".m", ".mm", ".cpp", ".modulemap")
 FULL_BUILD_PATHS = (
     ".github/workflows/codeql.yml",
     "scripts/codeql-build-swift.sh",
     "scripts/codeql_swift_coverage.py",
     "scripts/codeql_swift_targets.py",
-    "TypeWhisper.xcodeproj/",
+    "dictum.xcodeproj/",
     # Base configuration of every project build configuration.
     "CodeSigning.xcconfig",
 )

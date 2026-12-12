@@ -6,7 +6,7 @@
 #   scripts/hotkey-input-freeze-smoke.sh [path/to/HotkeyService.swift]
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-service_source="${1:-$repo_root/TypeWhisper/Services/HotkeyService.swift}"
+service_source="${1:-$repo_root/dictum/Services/HotkeyService.swift}"
 smoke_dir="$(mktemp -d "${TMPDIR:-/tmp}/hotkey-input-freeze-smoke.XXXXXX")"
 trap 'rm -rf "$smoke_dir"' EXIT
 
@@ -15,7 +15,7 @@ from pathlib import Path
 import sys
 import re
 root = Path(sys.argv[1])
-workflow = (root / "TypeWhisper/Models/Workflow.swift").read_text()
+workflow = (root / "dictum/Models/Workflow.swift").read_text()
 start = workflow.index("enum WorkflowHotkeyBehavior:")
 end = workflow.index("\nstruct WorkflowTrigger:", start)
 # Compile the production service verbatim, as hotkey-recovery-smoke.sh does.
@@ -25,10 +25,10 @@ import ApplicationServices
 enum AppConstants { static let loggerSubsystem = "com.typewhisper.hotkey-input-freeze-smoke" }
 func localizedAppText(_ text: String, de: String) -> String { text }
 '''
-insertion = (root / "TypeWhisper/Services/TextInsertionService.swift").read_text()
+insertion = (root / "dictum/Services/TextInsertionService.swift").read_text()
 markers = re.findall(r"(?:nonisolated )?static let simulated\w+EventMarker[^\n]+", insertion)
 source += "enum TextInsertionService { " + "\n".join(markers) + " }\n"
-source += (root / "TypeWhisper/App/UserDefaultsKeys.swift").read_text()
+source += (root / "dictum/App/UserDefaultsKeys.swift").read_text()
 source += workflow[start:end]
 source += Path(sys.argv[2]).read_text()
 source += '''

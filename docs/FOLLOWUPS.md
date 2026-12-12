@@ -20,3 +20,9 @@
 ## 快捷键
 
 - **两项按住判定测试只有约 100 ms 的调度余量**：`testSixTenthsSettingHalfSecondReleaseKeepsRecording` 与 `testChangedSettingAppliesToTheNextPress` 在 0.6 秒判定时间下真实等待 500 ms 后断言仍是轻按；并行测试导致主线程唤醒延迟超过 100 ms 时会误判为按住而失败。可选做法：注入时钟，或加大等待与判定时间的差距。影响：开发。位置：`dictumTests/Dictum/VoiceBar/HybridHotkeyTimingTests.swift:109`、`:140`（b9628e2b）。出处：PR #53 第 2 轮审查 Consider 1。证据：无，只有文字描述。记录时间：2026-12-12。
+
+## 剪贴板
+
+- **导入设置备份后「润色结果保留在剪贴板」要重启才生效**：应用运行时导入含 `keepPolishedTextOnClipboard` 的备份（高级设置或 `/v1/settings-backup/import`）只写入偏好，`DictationViewModel` 和通用页开关仍用旧值，直到重启。`preserveClipboard`、声音反馈等旧设置有同样的行为。可选做法：为该键接上偏好变化回调。影响：低。位置：`dictum/Services/SettingsBackupExporter.swift:1034`（7c93acde）。出处：PR #51 第 2 轮审查 Consider 2。证据：无，只有文字描述。记录时间：2026-12-12。
+- **高级设置里的「Preserve clipboard content」说明仍写成控制听写**：旧版高级设置的说明是「听写后恢复剪贴板」，现在这个开关只影响提示词面板、工作流快捷键和最近转写面板，听写由通用页的「润色结果保留在剪贴板」控制。影响：低。位置：`dictum/Views/SettingsView.swift:1293`（7c93acde）。出处：PR #51 第 2 轮审查 Consider 3。证据：无，只有文字描述。记录时间：2026-12-12。
+- **8 项听写集成测试与 350 ms 剪贴板恢复存在竞争**：这些测试仍设 `preserveClipboard = false` 并在听写后读取测试剪贴板，但听写现在按 `keepPolishedTextOnClipboard`（默认关）在 350 ms 后恢复剪贴板；轮询超过 350 ms 时会读到空值而失败。可选做法：在这些测试里打开并在结束时恢复 `keepPolishedTextOnClipboard`，或在粘贴回调里记录文字。影响：开发。位置：`dictumTests/dictumIntegrationTests.swift:9837`、`:10348`、`:10521`、`:10615`、`:10695`、`:11222`、`:11403`、`:11732`（7c93acde）。出处：PR #51 第 2 轮审查 Consider 1。证据：无，只有文字描述。记录时间：2026-12-12。

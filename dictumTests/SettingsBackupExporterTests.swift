@@ -711,6 +711,7 @@ final class SettingsBackupExporterTests: XCTestCase {
         source.userDefaults.set("singleEscape", forKey: UserDefaultsKeys.cancellationBehavior)
         source.userDefaults.set(false, forKey: UserDefaultsKeys.indicatorVisibleInScreenCaptures)
         source.userDefaults.set(true, forKey: UserDefaultsKeys.liveFieldTranscriptEnabled)
+        source.userDefaults.set(true, forKey: UserDefaultsKeys.keepPolishedTextOnClipboard)
         source.userDefaults.set(true, forKey: UserDefaultsKeys.recorderSystemAudioEnabled)
         source.userDefaults.set(7, forKey: UserDefaultsKeys.dictationRecoveryRetentionDays)
         // Deliberately excluded: engine/model selections must not be exported.
@@ -736,6 +737,7 @@ final class SettingsBackupExporterTests: XCTestCase {
         XCTAssertEqual(backup.preferences.cancellationBehavior, "singleEscape")
         XCTAssertEqual(backup.preferences.indicatorVisibleInScreenCaptures, false)
         XCTAssertEqual(backup.preferences.liveFieldTranscriptEnabled, true)
+        XCTAssertEqual(backup.preferences.keepPolishedTextOnClipboard, true)
         XCTAssertEqual(backup.preferences.recorderSystemAudioEnabled, true)
         XCTAssertEqual(backup.preferences.dictationRecoveryRetentionDays, 7)
 
@@ -774,6 +776,7 @@ final class SettingsBackupExporterTests: XCTestCase {
             false
         )
         XCTAssertEqual(destination.userDefaults.bool(forKey: UserDefaultsKeys.liveFieldTranscriptEnabled), true)
+        XCTAssertEqual(destination.userDefaults.bool(forKey: UserDefaultsKeys.keepPolishedTextOnClipboard), true)
         XCTAssertEqual(appliedLiveFieldTranscriptEnabled, true)
         XCTAssertEqual(appliedCancellationBehavior, .singleEscape)
         XCTAssertEqual(DictationViewModel.loadCancellationBehavior(defaults: destination.userDefaults), .singleEscape)

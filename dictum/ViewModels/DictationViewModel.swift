@@ -397,6 +397,11 @@ final class DictationViewModel: ObservableObject {
     @Published var preserveClipboard: Bool {
         didSet { UserDefaults.standard.set(preserveClipboard, forKey: UserDefaultsKeys.preserveClipboard) }
     }
+    /// 通用页「润色结果保留在剪贴板」：听写和翻译结束后剪贴板留下插入的最终文字；关闭时恢复原剪贴板。
+    /// 提示词面板和工作流快捷键仍按 `preserveClipboard` 处理。
+    @Published var keepPolishedTextOnClipboard: Bool {
+        didSet { UserDefaults.standard.set(keepPolishedTextOnClipboard, forKey: UserDefaultsKeys.keepPolishedTextOnClipboard) }
+    }
     @Published var mediaPauseEnabled: Bool {
         didSet { UserDefaults.standard.set(mediaPauseEnabled, forKey: UserDefaultsKeys.mediaPauseEnabled) }
     }
@@ -842,6 +847,7 @@ final class DictationViewModel: ObservableObject {
         self.indicatorTranscriptPreviewFontSizeOffset = Self.loadIndicatorTranscriptPreviewFontSizeOffset()
         self.livePreviewEngineId = Self.loadLivePreviewEngineId()
         self.preserveClipboard = UserDefaults.standard.bool(forKey: UserDefaultsKeys.preserveClipboard)
+        self.keepPolishedTextOnClipboard = UserDefaults.standard.bool(forKey: UserDefaultsKeys.keepPolishedTextOnClipboard)
         self.mediaPauseEnabled = UserDefaults.standard.bool(forKey: UserDefaultsKeys.mediaPauseEnabled)
         self.silenceAlertEnabled = UserDefaults.standard.object(forKey: UserDefaultsKeys.silenceAlertEnabled) as? Bool ?? true
         self.silenceAlertSeconds = (UserDefaults.standard.object(forKey: UserDefaultsKeys.silenceAlertSeconds) as? Int)
@@ -3600,6 +3606,9 @@ final class DictationViewModel: ObservableObject {
                                 ? finalObservation
                                 : nil
                             insertedTextForCorrectionTracking = insertionText
+                            if keepPolishedTextOnClipboard {
+                                copyToClipboard(insertionText)
+                            }
                             if shouldAutoEnterAfterInsertion {
                                 if liveFieldTranscriptSession.targetIsCurrentlyFocused {
                                     try? await Task.sleep(for: .milliseconds(50))
@@ -3645,7 +3654,7 @@ final class DictationViewModel: ObservableObject {
                         // needs the paste to have landed before insertText returns.
                         insertionResult = try await textInsertionService.insertText(
                             insertionText,
-                            preserveClipboard: preserveClipboard,
+                            preserveClipboard: !keepPolishedTextOnClipboard,
                             autoEnter: shouldAutoEnterAfterInsertion,
                             outputFormat: resolvedOutputFormat,
                             awaitPasteVerification: learningPreInsertionObservation != nil,
@@ -4706,7 +4715,7 @@ final class DictationViewModel: ObservableObject {
                 // No Auto Enter: the focused field may belong to another app than the dictation.
                 result = try await textInsertionService.insertText(
                     insertionText,
-                    preserveClipboard: preserveClipboard,
+                    preserveClipboard: !keepPolishedTextOnClipboard,
                     outputFormat: transcript.outputFormat,
                     detectMissedTextField: true
                 )
@@ -4980,9 +4989,8 @@ final class DictationViewModel: ObservableObject {
                         NSRange(location: snapshot.caretLocation - length, length: length),
                         with: polished, expectedState: observation) == .verified
                 }
-                if !replaced {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(polished, forType: .string)
+                if !replaced || keepPolishedTextOnClipboard {
+                    copyToClipboard(polished)
                 }
                 polishFailure = nil
                 polishRetry = nil
@@ -5326,6 +5334,10 @@ final class DictationViewModel: ObservableObject {
         let text = entry.finalText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
 
+        copyToClipboard(text)
+    }
+
+    private func copyToClipboard(_ text: String) {
         let pasteboard = pasteboardProvider()
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)

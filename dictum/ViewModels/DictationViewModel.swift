@@ -397,6 +397,11 @@ final class DictationViewModel: ObservableObject {
     @Published var preserveClipboard: Bool {
         didSet { UserDefaults.standard.set(preserveClipboard, forKey: UserDefaultsKeys.preserveClipboard) }
     }
+    /// 通用页「润色结果保留在剪贴板」：不恢复原剪贴板，粘贴写入的最终文字留在剪贴板。
+    var keepPolishedTextOnClipboard: Bool {
+        get { !preserveClipboard }
+        set { preserveClipboard = !newValue }
+    }
     @Published var mediaPauseEnabled: Bool {
         didSet { UserDefaults.standard.set(mediaPauseEnabled, forKey: UserDefaultsKeys.mediaPauseEnabled) }
     }
@@ -835,7 +840,7 @@ final class DictationViewModel: ObservableObject {
         self.indicatorVisibleInScreenCaptures = Self.loadIndicatorVisibleInScreenCaptures()
         self.indicatorTranscriptPreviewFontSizeOffset = Self.loadIndicatorTranscriptPreviewFontSizeOffset()
         self.livePreviewEngineId = Self.loadLivePreviewEngineId()
-        self.preserveClipboard = UserDefaults.standard.bool(forKey: UserDefaultsKeys.preserveClipboard)
+        self.preserveClipboard = Self.loadPreserveClipboard()
         self.mediaPauseEnabled = UserDefaults.standard.bool(forKey: UserDefaultsKeys.mediaPauseEnabled)
         self.transcribeShortQuietClipsAggressively = Self.loadTranscribeShortQuietClipsAggressively()
         self.cancellationBehavior = Self.loadCancellationBehavior()
@@ -945,6 +950,10 @@ final class DictationViewModel: ObservableObject {
 
     nonisolated static func persistIndicatorTranscriptPreviewEnabled(_ enabled: Bool, defaults: UserDefaults = .standard) {
         defaults.set(enabled, forKey: UserDefaultsKeys.indicatorTranscriptPreviewEnabled)
+    }
+
+    nonisolated static func loadPreserveClipboard(defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: UserDefaultsKeys.preserveClipboard) as? Bool ?? true
     }
 
     nonisolated static func loadLiveFieldTranscriptEnabled(defaults: UserDefaults = .standard) -> Bool {

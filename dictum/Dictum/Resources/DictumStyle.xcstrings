@@ -67,6 +67,7 @@
     "light": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Light"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"轻度"}}}},
     "standard": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Standard"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"标准"}}}},
     "rewrite": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Rewrite"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"重写"}}}},
+    "Keep polished text on clipboard": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Keep polished text on clipboard"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"润色结果保留在剪贴板"}}}},
     "polish.light": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Removes filler words like \"um\" and repeats; keeps the rest as you said it"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"去掉「嗯」「那个」等口头禅和重复的词，其余照原话"}}}},
     "polish.standard": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"When you correct yourself, keeps only the corrected words; adds paragraphs and lists; matches your style's tone"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"说错后改口的，只留改正后的说法；分好段落和列表；语气按风格调整"}}}},
     "polish.rewrite": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Rewrites the whole passage smoothly in your style"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"按风格把整段话重新组织成通顺的文字"}}}},

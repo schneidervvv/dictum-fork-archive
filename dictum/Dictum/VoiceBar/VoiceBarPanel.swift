@@ -18,6 +18,7 @@ final class VoiceBarPresentation: ObservableObject {
     }
     @Published var isPresented = false
     @Published var targetMenuOpen = false
+    @Published var translationPair: TranslationPair?
     private(set) var isActive = false
     @Published var text = ""
     @Published var tentativeText = ""
@@ -29,6 +30,7 @@ final class VoiceBarPresentation: ObservableObject {
     private var feedback: (state: VoiceBarState, deadline: Date)?
     private var feedbackCaptured = false
     private var lastModelNoticeAttempt = 0
+    private var lastFeedbackMessage: String?
     private var preparingDebounce = PreparingDebounce()
     static var enabled: Bool { UserDefaults.standard.object(forKey: "dictumVoiceBarEnabled") as? Bool ?? true }
 
@@ -59,6 +61,7 @@ final class VoiceBarPresentation: ObservableObject {
             }
         }
 #endif
+        if state.translationSilenceMessage != nil { return NSSize(width: 460, height: 82) }
         guard state.showsTranscript, hasTranscript else { return NSSize(width: state.collapsedWidth, height: state.rowHeight) }
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = 22
@@ -112,6 +115,13 @@ final class VoiceBarPresentation: ObservableObject {
             feedbackCaptured = false
             lastModelNoticeAttempt = vm.modelNoticeAttempt
         }
+        // 提示条期间换了新提示（例如点「重试」后的结果），语音条立刻改为显示新提示。
+        let feedbackMessage = vm.state == .inserting ? vm.actionFeedbackMessage : nil
+        if let feedbackMessage, let lastFeedbackMessage, feedbackMessage != lastFeedbackMessage {
+            feedback = nil
+            feedbackCaptured = false
+        }
+        lastFeedbackMessage = feedbackMessage
         let cancelHint = vm.cancelWarningMessage != nil
         if showsCancelHint != cancelHint { showsCancelHint = cancelHint }
         var input = VoiceBarState.Input()
@@ -121,6 +131,8 @@ final class VoiceBarPresentation: ObservableObject {
         input.cancellationRemaining = vm.state == .inserting ? vm.cancelledRecordingDeadline?.timeIntervalSinceNow : nil
         input.translation = vm.sessionMode == .translation
         input.targetMenuOpen = targetMenuOpen
+        if translationPair != vm.sessionPair { translationPair = vm.sessionPair }
+        input.silenceWarning = vm.silentInputWarningMessage
         if vm.state == .idle, let notice = vm.modelNotice {
             switch notice {
             case .downloading(let progress): input.model = .downloading(progress)
@@ -401,13 +413,12 @@ extension VoiceBarState.Destination {
     }
 }
 
-private extension VoiceBarState {
+extension VoiceBarState {
     var feedbackLifetime: TimeInterval? {
         let lifetime: TimeInterval? = switch self {
         case .inserted: 1.2
         case .copied, .downloading, .notDownloaded: 3
-        case .recoveredError, .translationFailed, .noAI: 4
-        case .noSpeech: 2
+        case .recoveredError, .translationFailed, .noAI, .noSpeech: DictationViewModel.errorFeedbackMinimumDuration
         case .blockingError, .modelFailed: .infinity
         default: nil
         }
@@ -418,11 +429,14 @@ private extension VoiceBarState {
 #endif
         return lifetime
     }
+}
+
+private extension VoiceBarState {
     var collapsedWidth: CGFloat {
         switch self {
         case .inserted, .cancelled, .noSpeech: 220
         case .listening: 300
-        case .translating, .targetMenu, .failure: 460
+        case .translating, .targetMenu, .failure, .silentInput: 460
         default: 390
         }
     }
@@ -432,6 +446,7 @@ private extension VoiceBarState {
         default: false
         }
     }
+    var usesCardCorners: Bool { showsTranscript || translationSilenceMessage != nil }
 }
 
 private struct VoiceBarMaterial: NSViewRepresentable {
@@ -454,19 +469,29 @@ struct VoiceBarView: View {
         VStack(spacing: 0) {
             if model.state.showsTranscript && model.hasTranscript {
                 transcript.padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 2)
+            } else if let message = model.state.translationSilenceMessage {
+                HStack(spacing: 8) {
+                    Image(systemName: "mic.slash.fill").foregroundStyle(DictumTheme.warning)
+                    Text(verbatim: message).font(.system(size: 12.5)).lineLimit(1).minimumScaleFactor(0.85)
+                }
+                .frame(maxWidth: .infinity, minHeight: 22, maxHeight: 22, alignment: .leading)
+                .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 2)
             }
             HStack(spacing: 10) { controls }.padding(.leading, 15).padding(.trailing, 7).frame(height: model.state.rowHeight)
         }
         .frame(width: model.contentSize.width, height: model.contentSize.height, alignment: .bottom)
         .foregroundStyle(.white)
         .background { VoiceBarMaterial().overlay(.black.opacity(0.55)) }
-        .clipShape(RoundedRectangle(cornerRadius: model.state.showsTranscript ? 20 : 22))
-        .overlay { RoundedRectangle(cornerRadius: model.state.showsTranscript ? 20 : 22).strokeBorder(.white.opacity(0.14), lineWidth: 0.5) }
         .overlay(alignment: .bottomLeading) {
             if case .cancelled(let remaining) = model.state {
-                Capsule().fill(.white.opacity(0.45)).frame(width: model.contentSize.width * remaining, height: 2).padding(.bottom, 1)
+                // 两端各让出一个圆角半径，横线整条落在药丸的直边上方。
+                Capsule().fill(.white.opacity(0.45))
+                    .frame(width: (model.contentSize.width - 2 * cornerRadius) * min(1, max(0, remaining)), height: 2)
+                    .padding(.leading, cornerRadius).padding(.bottom, 3)
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+        .overlay { RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(.white.opacity(0.14), lineWidth: 0.5) }
         .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.42, dampingFraction: 0.78), value: model.state)
         .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.42, dampingFraction: 0.78), value: model.contentSize)
         .opacity(model.isPresented ? 1 : 0)
@@ -495,6 +520,8 @@ struct VoiceBarView: View {
             .onAppear { proxy.scrollTo("transcript", anchor: .bottom) }
         }
     }
+
+    private var cornerRadius: CGFloat { model.state.usesCardCorners ? 20 : 22 }
 
     private var isPolishing: Bool {
         if case .polishing = model.state { return true }
@@ -528,17 +555,24 @@ struct VoiceBarView: View {
             waveformOrCancelHint
             Text(verbatim: timerText).font(.system(size: 13, design: .rounded)).lineLimit(1).fixedSize().foregroundStyle(.white.opacity(0.58))
             cancel
-        case .listening, .listeningWithText, .translating, .targetMenu, .countdown:
-            if model.state == .translating || model.state == .targetMenu { VoiceBarLanguageMenu(isOpen: $model.targetMenuOpen) }
-            else if case .countdown(let seconds) = model.state {
+        // 翻译会话的无声提醒与翻译共用这一分支，语言按钮和已打开的目标语言菜单不会被重建。
+        case .listening, .listeningWithText, .translating, .targetMenu, .countdown, .silentInput(_, translation: true):
+            if model.state.showsLanguageChip {
+                if let pair = model.translationPair { VoiceBarLanguageMenu(pair: pair, isOpen: $model.targetMenuOpen) }
+            } else if case .countdown(let seconds) = model.state {
                 Circle().trim(from: 0, to: Double(seconds) / 60).stroke(DictumTheme.warning, lineWidth: 2).rotationEffect(.degrees(-90)).frame(width: 18, height: 18)
             } else { liveDot }
             waveformOrCancelHint
             Text(verbatim: timerText).font(.system(size: 13, design: .rounded)).monospacedDigit().lineLimit(1).fixedSize().foregroundStyle(timerColor)
             cancel
-            Button { _ = DictationViewModel.shared.apiStopRecording() } label: {
-                Image(systemName: "checkmark").foregroundStyle(.black).frame(width: 30, height: 30).background(.white, in: Circle())
-            }.buttonStyle(.plain).accessibilityLabel(Text("Done", tableName: "DictumHome")).help("fn")
+            done
+        case .silentInput(let message, translation: false):
+            Image(systemName: "mic.slash.fill").foregroundStyle(DictumTheme.warning)
+            if model.showsCancelHint { cancelHint } else { Text(verbatim: message).font(.system(size: 12.5)).lineLimit(1).minimumScaleFactor(0.85) }
+            Spacer()
+            Text(verbatim: timerText).font(.system(size: 13, design: .rounded)).monospacedDigit().lineLimit(1).fixedSize().foregroundStyle(timerColor)
+            cancel
+            done
         case .polishing(let translating):
             TimelineView(.animation(minimumInterval: 0.055, paused: reduceMotion)) { timeline in
                 HStack(spacing: 4) {
@@ -621,7 +655,7 @@ struct VoiceBarView: View {
     private var waveform: some View {
         HStack(spacing: 2.5) {
             ForEach(model.levels.indices, id: \.self) { index in
-                Capsule().fill(model.state == .translating || model.state == .targetMenu ? Color(red: 0.89, green: 0.82, blue: 1) : .white.opacity(0.88)).frame(width: 2.5, height: reduceMotion ? 8 : CGFloat(3 + min(1, max(0, model.levels[index])) * 19))
+                Capsule().fill(model.state.showsLanguageChip ? Color(red: 0.89, green: 0.82, blue: 1) : .white.opacity(0.88)).frame(width: 2.5, height: reduceMotion ? 8 : CGFloat(3 + min(1, max(0, model.levels[index])) * 19))
             }
         }.frame(height: 22).mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .white, location: 0.22), .init(color: .white, location: 1)], startPoint: .leading, endPoint: .trailing)).accessibilityHidden(true)
     }
@@ -658,6 +692,11 @@ struct VoiceBarView: View {
             Image(systemName: "xmark").frame(width: 30, height: 30)
         }.buttonStyle(.plain).accessibilityLabel(Text("Cancel", tableName: "DictumHome")).help("esc")
     }
+    private var done: some View {
+        Button { _ = DictationViewModel.shared.apiStopRecording() } label: {
+            Image(systemName: "checkmark").foregroundStyle(.black).frame(width: 30, height: 30).background(.white, in: Circle())
+        }.buttonStyle(.plain).accessibilityLabel(Text("Done", tableName: "DictumHome")).help("fn")
+    }
     private func label(_ key: LocalizedStringKey) -> some View { Text(key, tableName: "DictumHome").font(.system(size: 12.5)) }
     private func action(_ key: LocalizedStringKey, perform: @escaping () -> Void) -> some View {
         Button(action: perform) { label(key).padding(.horizontal, 10).frame(height: 26).background(.white.opacity(0.14), in: Capsule()) }.buttonStyle(.plain)
@@ -665,13 +704,11 @@ struct VoiceBarView: View {
 }
 
 struct VoiceBarLanguageMenu: View {
-    @ObservedObject private var dictation = DictationViewModel.shared
+    let pair: TranslationPair
     @Binding var isOpen: Bool
     var body: some View {
-        if let pair = dictation.sessionPair {
-            VoiceBarLanguagePicker(pair: pair, isOpen: $isOpen)
-                .frame(width: max(150, Self.titleWidth(for: pair) + 28), height: 26)
-        }
+        VoiceBarLanguagePicker(pair: pair, isOpen: $isOpen)
+            .frame(width: max(150, Self.titleWidth(for: pair) + 28), height: 26)
     }
 
     private static func titleWidth(for pair: TranslationPair) -> CGFloat {

@@ -66,7 +66,7 @@ final class TranslationSessionRoutingTests: XCTestCase {
     private static let languageKeys = [
         TranslationLanguageStore.Keys.spoken, TranslationLanguageStore.Keys.targets, TranslationLanguageStore.Keys.current,
         TranslationLanguageStore.Keys.migrated, TranslationLanguageStore.Keys.legacyTarget, TranslationLanguageStore.Keys.legacyTargets,
-        UserDefaultsKeys.historyEnabled, UserDefaultsKeys.preserveClipboard
+        UserDefaultsKeys.historyEnabled, UserDefaultsKeys.preserveClipboard, UserDefaultsKeys.keepPolishedTextOnClipboard
     ]
 
     private var directory: URL!
@@ -163,7 +163,7 @@ final class TranslationSessionRoutingTests: XCTestCase {
                 textInsertionService: insertion, textDiffService: TextDiffService(), dictionaryService: dictionary,
                 defaults: defaults, persistLatestAttempt: false),
             snippetService: SnippetService(appSupportDirectory: directory), soundService: sounds,
-            audioDeviceService: AudioDeviceService(initialInputDevices: [], monitorDeviceChanges: false, probeCompatibilities: false),
+            audioDeviceService: TestSupport.makeAudioDeviceServiceWithoutInputs(),
             promptActionService: PromptActionService(appSupportDirectory: directory),
             promptProcessingService: processing, appFormatterService: AppFormatterService(),
             punctuationStrategyResolver: PunctuationStrategyResolver(profileStore: punctuation),
@@ -174,6 +174,7 @@ final class TranslationSessionRoutingTests: XCTestCase {
         model.audioDuckingEnabled = false
         model.mediaPauseEnabled = false
         model.preserveClipboard = false
+        model.keepPolishedTextOnClipboard = true
         return Fixture(model: model, engine: engine, chain: chain, history: history, workflows: workflows, hotkeys: hotkeys,
                        pasteboard: pasteboard, retained: [recorder, insertion, modelManager, settings, processing, sounds, media, dictionary])
     }

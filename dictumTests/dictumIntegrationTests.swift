@@ -42,8 +42,20 @@ private final class APIFakeAudioInputDeviceDefaultController: AudioInputDeviceDe
 }
 
 private final class IntegrationFakeAudioInputDeviceActivator: AudioInputDeviceActivating {
-    func activate(deviceID: AudioDeviceID, reason: String) -> Bool { true }
+    func activate(deviceID: AudioDeviceID, reason: String) -> AudioInputActivation? { .switchedDefault }
     func restore(reason: String) {}
+    func isDefaultInput(_ deviceID: AudioDeviceID) -> Bool { true }
+}
+
+extension TestSupport {
+    static func makeAudioDeviceServiceWithoutInputs() -> AudioDeviceService {
+        AudioDeviceService(
+            initialInputDevices: [],
+            monitorDeviceChanges: false,
+            inputActivationGuard: IntegrationFakeAudioInputDeviceActivator(),
+            defaultInputDeviceController: APIFakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil)
+        )
+    }
 }
 
 private final class IntegrationOutputVolumeController: AudioOutputVolumeControlling {
@@ -4625,6 +4637,43 @@ final class TypeWhisperIntegrationTests: XCTestCase {
 
         XCTAssertEqual(response.status, 409)
         XCTAssertEqual((json["error"] as? [String: Any])?["message"] as? String, TranscriptionEngineError.noEngineSelected.localizedDescription)
+    }
+
+    func testDictationStartReplacesATimedErrorBanner() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        var context: APIContext?
+        defer {
+            context = nil
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        context = await MainActor.run {
+            let context = Self.makeAPIContext(appSupportDirectory: appSupportDirectory, withMockTranscriptionPlugin: true)
+            context.dictationViewModel.soundFeedbackEnabled = false
+            context.audioRecordingService.hasMicrophonePermissionOverride = true
+            context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+            context.audioRecordingService.startRecordingOverride = {}
+            context.audioRecordingService.stopRecordingOverride = { _ in [] }
+            // 没有可撤销的听写：语音条显示 8 秒的报错。
+            context.dictationViewModel.undoLastDictation()
+            return context
+        }
+        let apiContext = try XCTUnwrap(context)
+        let showsError = await MainActor.run {
+            apiContext.dictationViewModel.state == .inserting && apiContext.dictationViewModel.actionFeedbackIsError
+        }
+        XCTAssertTrue(showsError)
+
+        let response = await apiContext.router.route(
+            HTTPRequest(method: "POST", path: "/v1/dictation/start", queryParams: [:], headers: [:], body: Data())
+        )
+
+        XCTAssertEqual(response.status, 200)
+        let state = await MainActor.run { apiContext.dictationViewModel.state }
+        XCTAssertEqual(state, .recording)
+        await MainActor.run {
+            _ = apiContext.dictationViewModel.apiStopRecording()
+        }
     }
 
     func testDictationStartEndpointWaitsForBluetoothReadinessAndKeepsResponseSchema() async throws {
@@ -9591,8 +9640,8 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertEqual(outcome.engineCalls, 1)
     }
 
-    /// #1606: a dead or muted input used to stay unnoticed until the stop. The indicator now
-    /// warns once the running recording has delivered only digital silence for a second.
+    /// 无声提醒：输入就绪后满设定秒数仍然只有数字静音时提醒，录音继续；收到声音后提醒消失，
+    /// 错误记录只写一次。
     @MainActor
     func testRecordingWarnsWhileInputDeliversOnlyDigitalSilence() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
@@ -9605,12 +9654,21 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
         let context = try XCTUnwrap(dictationContext)
         let viewModel = context.dictationViewModel
+        let savedDefaults = [UserDefaultsKeys.silenceAlertEnabled, UserDefaultsKeys.silenceAlertSeconds]
+            .map { ($0, UserDefaults.standard.object(forKey: $0)) }
+        defer {
+            for (key, value) in savedDefaults {
+                if let value { UserDefaults.standard.set(value, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+            }
+        }
+        viewModel.silenceAlertEnabled = true
+        viewModel.silenceAlertSeconds = 5
         context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
         context.audioRecordingService.hasMicrophonePermissionOverride = true
         context.audioRecordingService.inputAvailabilityOverride = { _ in true }
         context.audioRecordingService.startRecordingOverride = {}
         context.audioRecordingService.stopRecordingOverride = { _ in [] }
-        let expectedWarning = String(localized: "No sound from the microphone. Is it muted?")
+        let expectedWarning = SilenceAlert.message(seconds: 5)
 
         let sessionID = viewModel.apiStartRecording()
         await viewModel.testingWaitForRecordingStart()
@@ -9618,26 +9676,78 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         XCTAssertTrue(viewModel.isRecordingInputReady)
         context.audioRecordingService.testingProcessConvertedSamples([Float](repeating: 0, count: 1_600))
 
-        viewModel.testingUpdateRecordingInputSilence(recordingDuration: 0.5)
+        let ready = Date()
+        viewModel.testingUpdateRecordingInputSilence(now: ready)
+        viewModel.testingUpdateRecordingInputSilence(now: ready.addingTimeInterval(4.9))
         XCTAssertFalse(viewModel.isRecordingInputSilent)
         XCTAssertNil(viewModel.silentInputWarningMessage)
 
-        viewModel.testingUpdateRecordingInputSilence(recordingDuration: 1.0)
+        viewModel.testingUpdateRecordingInputSilence(now: ready.addingTimeInterval(5))
         XCTAssertTrue(viewModel.isRecordingInputSilent)
         XCTAssertEqual(viewModel.silentInputWarningMessage, expectedWarning)
+        XCTAssertEqual(viewModel.indicatorWarningMessage, expectedWarning)
+        XCTAssertEqual(viewModel.state, .recording)
+        viewModel.testingUpdateRecordingInputSilence(now: ready.addingTimeInterval(6))
 
-        // Unmuting clears the warning for the rest of the recording.
+        // 收到声音后提醒消失，这次录音不再出现。
         context.audioRecordingService.testingProcessConvertedSamples([0, 0.0003, -0.0002])
-        viewModel.testingUpdateRecordingInputSilence(recordingDuration: 1.1)
+        viewModel.testingUpdateRecordingInputSilence(now: ready.addingTimeInterval(6.1))
         XCTAssertFalse(viewModel.isRecordingInputSilent)
         XCTAssertNil(viewModel.silentInputWarningMessage)
 
-        viewModel.testingUpdateRecordingInputSilence(recordingDuration: 30)
+        viewModel.testingUpdateRecordingInputSilence(now: ready.addingTimeInterval(30))
         XCTAssertNil(viewModel.silentInputWarningMessage)
+
+        let logged = ErrorLogService(appSupportDirectory: appSupportDirectory).entries
+            .filter { $0.message == expectedWarning }
+        XCTAssertEqual(logged.map(\.category), ["recording"])
 
         _ = viewModel.apiStopRecording()
         await Self.waitForDictationSessionToFinish(viewModel, id: sessionID)
         XCTAssertFalse(viewModel.isRecordingInputSilent)
+    }
+
+    @MainActor
+    func testSilenceAlertTurnedOffNeverWarns() async throws {
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        var dictationContext: DictationContext?
+        defer {
+            dictationContext = nil
+            TestSupport.remove(appSupportDirectory)
+        }
+
+        dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
+        let context = try XCTUnwrap(dictationContext)
+        let viewModel = context.dictationViewModel
+        let savedEnabled = UserDefaults.standard.object(forKey: UserDefaultsKeys.silenceAlertEnabled)
+        defer {
+            if let savedEnabled {
+                UserDefaults.standard.set(savedEnabled, forKey: UserDefaultsKeys.silenceAlertEnabled)
+            } else {
+                UserDefaults.standard.removeObject(forKey: UserDefaultsKeys.silenceAlertEnabled)
+            }
+        }
+        viewModel.silenceAlertEnabled = false
+        context.textInsertionService.captureActiveAppOverride = { ("Notes", "com.apple.Notes", nil) }
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.inputAvailabilityOverride = { _ in true }
+        context.audioRecordingService.startRecordingOverride = {}
+        context.audioRecordingService.stopRecordingOverride = { _ in [] }
+
+        let sessionID = viewModel.apiStartRecording()
+        await viewModel.testingWaitForRecordingStart()
+        context.audioRecordingService.testingNotifyFirstRecordingAudioBuffer()
+        context.audioRecordingService.testingProcessConvertedSamples([Float](repeating: 0, count: 1_600))
+
+        let ready = Date()
+        viewModel.testingUpdateRecordingInputSilence(now: ready)
+        viewModel.testingUpdateRecordingInputSilence(now: ready.addingTimeInterval(20))
+        XCTAssertFalse(viewModel.isRecordingInputSilent)
+        XCTAssertNil(viewModel.indicatorWarningMessage)
+        XCTAssertTrue(ErrorLogService(appSupportDirectory: appSupportDirectory).entries.isEmpty)
+
+        _ = viewModel.apiStopRecording()
+        await Self.waitForDictationSessionToFinish(viewModel, id: sessionID)
     }
 
     @MainActor
@@ -9664,7 +9774,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         // A quiet room still has a noise floor of a few 16-bit steps.
         context.audioRecordingService.testingProcessConvertedSamples([0.0001, -0.0001, 0.00005])
 
-        viewModel.testingUpdateRecordingInputSilence(recordingDuration: 5)
+        let ready = Date()
+        viewModel.testingUpdateRecordingInputSilence(now: ready)
+        viewModel.testingUpdateRecordingInputSilence(now: ready.addingTimeInterval(20))
         XCTAssertFalse(viewModel.isRecordingInputSilent)
         XCTAssertNil(viewModel.silentInputWarningMessage)
 
@@ -9895,9 +10007,13 @@ final class TypeWhisperIntegrationTests: XCTestCase {
 
         MockTranscriptionPlugin.reset()
         MockTranscriptionPlugin.setResponseText("Ready to send press enter.")
+        let keepClipboardKey = UserDefaultsKeys.keepPolishedTextOnClipboard
+        let originalKeepClipboard = UserDefaults.standard.object(forKey: keepClipboardKey)
+        defer { Self.restoreUserDefault(originalKeepClipboard, forKey: keepClipboardKey) }
         dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
         let context = try XCTUnwrap(dictationContext)
         context.dictationViewModel.preserveClipboard = false
+        context.dictationViewModel.keepPolishedTextOnClipboard = true
         _ = context.workflowService.addWorkflow(
             name: "Physical Submit",
             template: .dictation,
@@ -9956,7 +10072,8 @@ final class TypeWhisperIntegrationTests: XCTestCase {
                 context.dictationViewModel.handleCancelHotkey()
                 context.dictationViewModel.handleCancelHotkey()
             }
-            for _ in 0..<240 {
+            // 失败提示停留 8 秒，等待上限要比它长。
+            for _ in 0..<480 {
                 if context.dictationViewModel.state == .idle { break }
                 try await Task.sleep(for: .milliseconds(25))
             }
@@ -10217,7 +10334,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         let defaults = UserDefaults.standard
         let keys = [UserDefaultsKeys.historyEnabled, UserDefaultsKeys.saveAudioWithHistory,
                     UserDefaultsKeys.liveFieldTranscriptEnabled, UserDefaultsKeys.preserveClipboard,
-                    UserDefaultsKeys.targetAppCorrectionLearningEnabled]
+                    UserDefaultsKeys.keepPolishedTextOnClipboard, UserDefaultsKeys.targetAppCorrectionLearningEnabled]
         let originals = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, originals) { Self.restoreUserDefault(value, forKey: key) }
@@ -10241,6 +10358,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         }
         let context = Self.makeDictationContext(appSupportDirectory: directory, browserURLResolver: resolver)
         context.dictationViewModel.preserveClipboard = !usesWebPaste
+        context.dictationViewModel.keepPolishedTextOnClipboard = usesWebPaste
         defer { context.dictationViewModel.flushPendingPostInsertionPersistence() }
         context.dictionaryService.addEntry(type: .correction, original: "hello", replacement: "Processed greeting")
         let insertion = context.textInsertionService
@@ -12549,6 +12667,77 @@ final class TypeWhisperIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testDictationStartRestoresAutoUnloadedModelWhileAudioStartIsPending() async throws {
+        // 使用本机已下载的 Qwen3 模型。模型在临时应用支持文件夹里克隆一份，测试不改动 dictum Dev 的文件。
+        let modelRepository = "models--mlx-community--Qwen3-ASR-1.7B-6bit"
+        let installedModel = AppConstants.defaultAppSupportDirectory
+            .appendingPathComponent("PluginData/com.typewhisper.qwen3/models", isDirectory: true)
+            .appendingPathComponent(modelRepository, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: installedModel.path) else {
+            return XCTFail("Download Qwen3 1.7B (6-bit) in dictum Dev first: \(installedModel.path)")
+        }
+        let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
+        let modelsDirectory = appSupportDirectory
+            .appendingPathComponent("PluginData/com.typewhisper.qwen3/models", isDirectory: true)
+        let pluginDefaultsPrefix = "plugin.com.typewhisper.qwen3."
+        let savedPluginDefaults = UserDefaults.standard.dictionaryRepresentation()
+            .filter { $0.key.hasPrefix(pluginDefaultsPrefix) }
+        let originalAutoUnload = UserDefaults.standard.object(forKey: UserDefaultsKeys.modelAutoUnloadSeconds)
+        let originalAppSupportOverride = AppConstants.testAppSupportDirectoryOverride
+        let audioStartEntered = expectation(description: "Audio start entered")
+        let audioStartGate = DispatchSemaphore(value: 0)
+        var dictationContext: DictationContext?
+        defer {
+            audioStartGate.signal()
+            dictationContext = nil
+            PluginManager.shared.unloadPlugin("com.typewhisper.qwen3", keepsSavedEngine: true)
+            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix(pluginDefaultsPrefix) {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+            for (key, value) in savedPluginDefaults { UserDefaults.standard.set(value, forKey: key) }
+            Self.restoreUserDefault(originalAutoUnload, forKey: UserDefaultsKeys.modelAutoUnloadSeconds)
+            AppConstants.testAppSupportDirectoryOverride = originalAppSupportOverride
+            TestSupport.remove(appSupportDirectory)
+        }
+        try FileManager.default.createDirectory(at: modelsDirectory, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: installedModel, to: modelsDirectory.appendingPathComponent(modelRepository))
+        AppConstants.testAppSupportDirectoryOverride = appSupportDirectory
+        // 自动卸载之后的状态：记着上次加载的模型，启用插件时不在后台恢复。
+        UserDefaults.standard.set(600, forKey: UserDefaultsKeys.modelAutoUnloadSeconds)
+        UserDefaults.standard.set("qwen3-asr-1.7b-6bit", forKey: pluginDefaultsPrefix + "selectedModel")
+        UserDefaults.standard.set("qwen3-asr-1.7b-6bit", forKey: pluginDefaultsPrefix + "loadedModel")
+
+        dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
+        let context = try XCTUnwrap(dictationContext)
+        try PluginManager.shared.loadPlugin(
+            at: XCTUnwrap(Bundle.main.builtInPlugInsURL).appendingPathComponent("Qwen3Plugin.bundle")
+        )
+        let plugin = try XCTUnwrap(PluginManager.shared.transcriptionEngine(for: "qwen3"))
+        context.modelManager.selectProvider(plugin.providerId)
+        XCTAssertFalse(plugin.isConfigured)
+        context.audioRecordingService.hasMicrophonePermissionOverride = true
+        context.audioRecordingService.startRecordingOverride = {
+            audioStartEntered.fulfill()
+            audioStartGate.wait()
+        }
+
+        let sessionID = context.dictationViewModel.apiStartRecording()
+        await fulfillment(of: [audioStartEntered], timeout: 5)
+        XCTAssertEqual(context.dictationViewModel.apiDictationLatency(id: sessionID)?.engineReadyAtStart, false)
+
+        let loadStarted = ContinuousClock.now
+        while !plugin.isConfigured, ContinuousClock.now - loadStarted < .seconds(60) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertTrue(plugin.isConfigured, "the model must load while the audio start is still pending")
+
+        audioStartGate.signal()
+        await context.dictationViewModel.testingWaitForRecordingStart()
+
+        XCTAssertEqual(context.dictationViewModel.state, .recording)
+    }
+
+    @MainActor
     func testBluetoothPreparationCanBeStoppedBeforeReadiness() async throws {
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
         let originalSelectedInputDeviceUID = UserDefaults.standard.object(forKey: UserDefaultsKeys.selectedInputDeviceUID)
@@ -14281,12 +14470,14 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             modelManager.selectProvider(mockPlugin.providerId)
         }
         let audioFileService = AudioFileService()
+        let inputActivator = IntegrationFakeAudioInputDeviceActivator()
         let audioRecordingService = AudioRecordingService(
+            inputActivationGuard: inputActivator,
             bluetoothInputRouteStabilizer: audioRecordingBluetoothInputRouteStabilizer,
             defaultInputController: APIFakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil),
             inputTransportResolver: FakeAudioDeviceTransportResolver(transports: [:])
         )
-        let audioRecorderService = AudioRecorderService()
+        let audioRecorderService = AudioRecorderService(inputActivationGuard: inputActivator)
         audioRecorderService.recordingsDirectoryOverride = appSupportDirectory.appendingPathComponent("recordings")
         let hotkeyService = HotkeyService()
         let textInsertionService = TextInsertionService()
@@ -14303,6 +14494,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             transportResolver: audioDeviceTransportResolver,
             bluetoothInputRouteStabilizer: audioDeviceBluetoothInputRouteStabilizer,
             selectionEngineValidator: audioDeviceSelectionEngineValidator,
+            inputActivationGuard: inputActivator,
             defaultInputDeviceController: audioDeviceDefaultInputController
         )
         let promptActionService = PromptActionService(appSupportDirectory: appSupportDirectory)
@@ -14586,7 +14778,6 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         audioDeviceSelectionEngineValidator: AudioInputSelectionEngineValidating = AVAudioInputSelectionEngineValidator(),
         audioDeviceDefaultInputController: AudioInputDeviceDefaultControlling = APIFakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil),
         audioRecordingBluetoothInputRouteStabilizer: BluetoothInputRouteStabilizing = CoreAudioBluetoothInputRouteStabilizer(),
-        audioRecordingInputActivator: AudioInputDeviceActivating = AudioInputDeviceActivationGuard(),
         audioRecordingRecoveryAudioStore: DictationRecoveryAudioStore = DictationRecoveryAudioStore(),
         workflowTextProcessingService: WorkflowTextProcessingService? = nil,
         transcriptionDeadline: TimeInterval? = nil,
@@ -14615,8 +14806,9 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         let modelManager = ModelManagerService()
         modelManager.selectProvider(mockPlugin.providerId)
 
+        let inputActivator = IntegrationFakeAudioInputDeviceActivator()
         let audioRecordingService = AudioRecordingService(
-            inputActivationGuard: audioRecordingInputActivator,
+            inputActivationGuard: inputActivator,
             bluetoothInputRouteStabilizer: audioRecordingBluetoothInputRouteStabilizer,
             defaultInputController: APIFakeAudioInputDeviceDefaultController(defaultInputDeviceID: nil),
             inputTransportResolver: FakeAudioDeviceTransportResolver(transports: [:]),
@@ -14646,6 +14838,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             transportResolver: audioDeviceTransportResolver,
             bluetoothInputRouteStabilizer: audioDeviceBluetoothInputRouteStabilizer,
             selectionEngineValidator: audioDeviceSelectionEngineValidator,
+            inputActivationGuard: inputActivator,
             defaultInputDeviceController: audioDeviceDefaultInputController
         )
         let promptActionService = PromptActionService(appSupportDirectory: appSupportDirectory)
@@ -18878,8 +19071,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             ),
             audioDeviceBluetoothInputRouteStabilizer: FakeBluetoothInputRouteStabilizer { _, _ in true },
             audioDeviceSelectionEngineValidator: FakeAudioInputSelectionEngineValidator { _ in },
-            audioRecordingBluetoothInputRouteStabilizer: FakeBluetoothInputRouteStabilizer { _, _ in true },
-            audioRecordingInputActivator: IntegrationFakeAudioInputDeviceActivator()
+            audioRecordingBluetoothInputRouteStabilizer: FakeBluetoothInputRouteStabilizer { _, _ in true }
         )
         let context = try XCTUnwrap(dictationContext)
         context.dictationViewModel.mediaPauseEnabled = true
@@ -18934,8 +19126,7 @@ final class TypeWhisperIntegrationTests: XCTestCase {
             ),
             audioDeviceBluetoothInputRouteStabilizer: FakeBluetoothInputRouteStabilizer { _, _ in true },
             audioDeviceSelectionEngineValidator: FakeAudioInputSelectionEngineValidator { _ in },
-            audioRecordingBluetoothInputRouteStabilizer: FakeBluetoothInputRouteStabilizer { _, _ in true },
-            audioRecordingInputActivator: IntegrationFakeAudioInputDeviceActivator()
+            audioRecordingBluetoothInputRouteStabilizer: FakeBluetoothInputRouteStabilizer { _, _ in true }
         )
         let context = try XCTUnwrap(dictationContext)
         context.dictationViewModel.mediaPauseEnabled = true
@@ -21810,7 +22001,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     func testHybridModifierHoldDoesNotStartBeforeDelay() async throws {
         let service = HotkeyService()
         service.suspendMonitoring()
-        service.hybridModifierHoldActivationDelay = 0.05
+        try setHoldThreshold(0.15, on: service)
 
         service.setHotkeyForTesting(controlModifierHotkey(), for: .hybrid)
 
@@ -21830,7 +22021,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
 
         currentFlags = []
         XCTAssertFalse(service.processEventForTesting(keyUp, source: .monitor))
-        try await Task.sleep(for: .milliseconds(60))
+        try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(startCount, 0)
         XCTAssertNil(service.currentMode)
     }
@@ -21839,7 +22030,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     func testHybridModifierShortTapDoesNotToggleDictation() async throws {
         let service = HotkeyService()
         service.suspendMonitoring()
-        service.hybridModifierHoldActivationDelay = 0.02
+        try setHoldThreshold(0.15, on: service)
 
         service.setHotkeyForTesting(controlModifierHotkey(), for: .hybrid)
 
@@ -21857,7 +22048,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         XCTAssertFalse(service.processEventForTesting(keyDown, source: .monitor))
         currentFlags = []
         XCTAssertFalse(service.processEventForTesting(keyUp, source: .monitor))
-        try await Task.sleep(for: .milliseconds(50))
+        try await Task.sleep(for: .milliseconds(200))
 
         XCTAssertEqual(startCount, 0)
         XCTAssertEqual(stopCount, 0)
@@ -21896,7 +22087,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     func testHybridModifierShortcutCancelsPendingHold() async throws {
         let service = HotkeyService()
         service.suspendMonitoring()
-        service.hybridModifierHoldActivationDelay = 0.02
+        try setHoldThreshold(0.15, on: service)
 
         service.setHotkeyForTesting(controlModifierHotkey(), for: .hybrid)
 
@@ -21913,7 +22104,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         XCTAssertFalse(service.processEventForTesting(keyDown, source: .monitor))
         XCTAssertFalse(service.processEventForTesting(shortcutKeyDown, source: .monitor))
 
-        try await Task.sleep(for: .milliseconds(50))
+        try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(startCount, 0)
         XCTAssertNil(service.currentMode)
 
@@ -21925,7 +22116,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     func testEscapeCancelsPendingHybridModifierHold() async throws {
         let service = HotkeyService()
         service.suspendMonitoring()
-        service.hybridModifierHoldActivationDelay = 0.02
+        try setHoldThreshold(0.15, on: service)
 
         service.setHotkeyForTesting(controlModifierHotkey(), for: .hybrid)
 
@@ -21944,7 +22135,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
         XCTAssertFalse(service.processEventForTesting(keyDown, source: .monitor))
         XCTAssertFalse(service.processEventForTesting(escape, source: .monitor))
 
-        try await Task.sleep(for: .milliseconds(50))
+        try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(cancelCount, 0)
         XCTAssertEqual(startCount, 0)
         XCTAssertNil(service.currentMode)
@@ -21957,7 +22148,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     func testHybridModifierHoldStartsAfterDelayAndShortReleaseTogglesDictation() async throws {
         let service = HotkeyService()
         service.suspendMonitoring()
-        service.hybridModifierHoldActivationDelay = 0.02
+        try setHoldThreshold(0.15, on: service)
 
         service.setHotkeyForTesting(controlModifierHotkey(), for: .hybrid)
 
@@ -21993,7 +22184,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     func testHybridModifierLongHoldStopsAfterRelease() async throws {
         let service = HotkeyService()
         service.suspendMonitoring()
-        service.hybridModifierHoldActivationDelay = 0.02
+        try setHoldThreshold(0.15, on: service)
 
         service.setHotkeyForTesting(controlModifierHotkey(), for: .hybrid)
 
@@ -22031,7 +22222,7 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
     func testHybridModifierHoldReportsPressTimeAsRequestTimestamp() async throws {
         let service = HotkeyService()
         service.suspendMonitoring()
-        service.hybridModifierHoldActivationDelay = 0.02
+        try setHoldThreshold(0.15, on: service)
 
         service.setHotkeyForTesting(controlModifierHotkey(), for: .hybrid)
         service.modifierFlagsStateProvider = { .control }
@@ -23059,6 +23250,13 @@ final class HotkeyServiceCompatibilityTests: XCTestCase {
             modifierFlags: 0,
             isFn: true
         )
+    }
+
+    @MainActor
+    private func setHoldThreshold(_ seconds: TimeInterval, on service: HotkeyService) throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "HotkeyHoldThreshold.\(UUID().uuidString)"))
+        defaults.set(seconds, forKey: UserDefaultsKeys.hotkeyHoldThreshold)
+        service.holdThresholdDefaults = defaults
     }
 
     @MainActor

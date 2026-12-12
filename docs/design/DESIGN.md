@@ -105,11 +105,11 @@ Played by `SoundService`, all gated by the General → Sounds → "Interaction s
 - `WindowGroup` with a single main window. Default size 1040 × 680, minimum 860 × 560. Title bar is hidden and merged (`.windowStyle(.hiddenTitleBar)`, `.toolbar` with `.navigationTitle`), traffic lights sit over the sidebar.
 - `NavigationSplitView` with a fixed 212pt sidebar (`.navigationSplitViewColumnWidth(212)`), not collapsible in V0.1.0.
 - Every page has a 52pt toolbar row: page title on the left (15 semibold), page actions on the right.
-- Closing the window keeps dictum running in the menu bar. Dock icon is hidden by default (General → App → "Show in Dock").
+- Closing the window keeps dictum running in the menu bar. Dock icon is shown by default and can be hidden in General → App → "Show in Dock".
 
 ### 3.2 Sidebar
 
-Order is fixed. SF Symbols in parentheses.
+Order is fixed. SF Symbols in parentheses. The sidebar has two modes. The main mode lists items 1–4 and a `设置` / Settings button (`gearshape`) pinned directly above the status row; clicking it opens General and switches the sidebar to the settings mode. The settings mode replaces the list with a back row (`chevron.left`, `设置` / Settings, accessibility label `返回` / Back) followed by items 5–7; the back row returns to the main mode and opens the main page that was showing when the settings mode was entered (Home when the app started inside a settings page). Opening a settings page by any other route (⌘, the status row, the menu bar) also switches to the settings mode. ⌘1 … ⌘7 work in both modes.
 
 | # | zh-Hans | English | Symbol | Prototype |
 |---|---|---|---|---|
@@ -117,12 +117,11 @@ Order is fixed. SF Symbols in parentheses.
 | 2 | 历史 | History | `clock` | history.html |
 | 3 | 词典 | Dictionary | `book` | dictionary.html |
 | 4 | 风格 | Style | `wand.and.sparkles` | style.html |
-| | *section* 设置 | *section* Settings | | |
 | 5 | 通用 | General | `gearshape` | settings-general.html |
 | 6 | 语音识别 | Speech | `waveform` | settings-models.html |
 | 7 | AI 模型 | AI Models | `sparkles` | settings-providers.html |
 
-The selected item tints its symbol with `accent`. A status row is pinned to the bottom of the sidebar: a 7pt dot, a short label, and the engine name in caption style. Clicking it opens Speech. States:
+The selected item tints its symbol with `accent`. A status row is pinned to the bottom of the sidebar in both modes: a 7pt dot, a short label, and the engine name in caption style. Clicking it opens Speech. States:
 
 | State | Dot | zh-Hans | English | Right caption |
 |---|---|---|---|---|
@@ -146,7 +145,7 @@ See section 7.
 | Key | Action |
 |---|---|
 | Fn (tap) | Start dictation; tap again to stop and insert |
-| Fn (hold > 0.35 s) | Push to talk: release to stop and insert |
+| Fn (held at least the current hold delay, default 0.35 s) | Push to talk: release to stop and insert |
 | Fn + Left Shift | Start translation; Fn stops |
 | Esc | Cancel while the voice bar is listening or processing |
 | ⌘1 … ⌘7 | Switch sidebar pages when the main window is key |
@@ -163,6 +162,7 @@ See section 7.
 | Switch | standard | `Toggle(…).toggleStyle(.switch)` |
 | Key cap | 22pt high, radius 5, 0.5pt stroke plus 1.5pt bottom edge | custom `KeyCapView` |
 | App icon | real app icon from `NSWorkspace.shared.icon(forFile:)` at 20 or 28pt | `Image(nsImage:)` (prototypes use monogram tiles as stand-ins) |
+| Provider logo tile | Square tile (22pt in Speech rows, onboarding model step and the AI Models empty-state grid; the list and detail tiles keep their own sizes), `control` fill, 0.5pt `controlBorder`, radius 5 (7 from 28pt up). Shows the vendor's template vector logo from the `ProviderLogos` asset catalog in `textPrimary`; a provider without an official logo (WhisperKit, custom OpenAI-compatible) shows a neutral SF Symbol instead. OpenAI-compatible profiles take the logo of the preset they were created from; other profiles take the logo of the preset whose base-URL host and port they match (host compared case-insensitively, an explicit 443 for https or 80 for http equals no port). Speech rows (local, more local, cloud), the AI Models list, detail and empty state, and the onboarding model step read the same mapping | `ProviderLogoTile`, `ProviderLogo.asset(providerId:)` |
 | Badge | 18pt high, radius 5, 11 medium, soft tinted background | custom |
 | Banner | radius 9, soft tinted background, leading SF Symbol, trailing small button | custom |
 | Empty state | 52pt rounded glyph tile, 15 semibold title, one 13 secondary line, optional buttons | `ContentUnavailableView` with custom actions |
@@ -319,7 +319,7 @@ Format numbers with the user's locale. Durations: under 1 hour show `42 分钟` 
 **Layout.** Max width 760, centered.
 
 1. **Global style card.** Two columns. Left: four rows with separators: `正式程度` segmented (随意 / 适中 / 正式), `语气` segmented (温和 / 直接 / 热情), `表情符号` segmented (不用 / 偶尔 / 常用), `署名` text field (180pt). Right, 300pt, `inset` background: `你说` with a raw spoken sample, `dictum 写出` with the output in a raised well. The output updates 120 ms after any control changes, with a quick opacity dip.
-2. **Per-app section.** Header `按应用` with a small `添加应用` button that opens a menu of running apps plus `从“应用程序”中选择…`. A card of rows; each row: stacked app icons (up to 4, overlapping by 6pt), name, a one-line summary (`正式 · 温和 · 不用表情 · 署名 · {extra}`), chevron. Clicking a row expands it in place: the same three segmented controls, `结尾加署名` switch, a `补充要求` text area (placeholder `补充要求，例如：多用列表`), and a footer with `内置：N 个应用` and `恢复默认` (built-in) or `移除` (user-added). The expanded row shows its own `示例` preview on the right.
+2. **Per-app section.** Header `按应用` with a small `添加应用` button that opens a menu of running apps plus `从“应用程序”中选择…`. A card of rows; each row: stacked app icons (up to 4, overlapping by 6pt; a row with no installed app shows one 20pt rounded tile with a group symbol: `bubble.left.fill`, `envelope.fill`, `doc.text.fill`, `chevron.left.forwardslash.chevron.right`, `app.fill` for a user app), name, a one-line summary (`正式 · 温和 · 不用表情 · 署名 · {extra}`), chevron. Clicking a row expands it in place: the same three segmented controls, `结尾加署名` switch, a `补充要求` text area (placeholder `补充要求，例如：多用列表`), and a footer with `内置：N 个应用` and `恢复默认` (built-in) or `移除` (user-added). The expanded row shows its own `示例` preview on the right.
 
 **Built-in groups** (shipped defaults, editable, cannot be removed):
 
@@ -358,10 +358,10 @@ Apps not covered use the global style. A per-app row wins over a group that cont
 
 **Layout.** Grouped form, max width 600, sections in this order:
 
-1. **快捷键 Shortcuts.** `听写` [fn] · `翻译` [fn][左 ⇧] · `取消` [esc] (fixed) · `按住快捷键` popup (`按住说话，松开结束` / `不使用`) · `外接键盘` [右 ⌥] with a remove button, or an `添加备用快捷键` button when empty. Footer: `外接键盘没有 fn 键时，用这个备用快捷键听写。` Clicking a key cap enters recording: accent ring, caps dim, caption `按下新快捷键`; Esc or 3 s without input restores the old value. Conflicts show inline `这个快捷键已被“{app}”使用` in `danger`.
-2. **润色强度 Polish strength.** Three selectable option cards in a row: `轻度` (`去掉「嗯」「那个」等口头禅和重复的词，其余照原话`), `标准` (`说错后改口的，只留改正后的说法；分好段落和列表；语气按风格调整`, default), `重写` (`按风格把整段话重新组织成通顺的文字`). Below, a well with `你说：…` and `写出：…` for the selected level. What each level takes from the resolved style (§5.4): sign-off and extra instructions at every level; formality, tone and emoji at `标准` and `重写`, where `标准` adjusts word choice, tone and emoji inside the speaker's own sentence structure and `重写` may reorganize the wording. A sign-off the style asks for is always at the end of the inserted text: when the model leaves it out, dictum appends it.
+1. **快捷键 Shortcuts.** `听写` [fn] · `翻译` [fn][左 ⇧] · `取消` [esc] (fixed) · `按住快捷键` popup (`按住说话，松开结束` / `不使用`) · `按住判定时间` slider (160pt wide, 0.15–1.0 s, step 0.05 s, default 0.35 s) with the current value right of it in `textSecondary` monospaced digits (`0.35 秒` / `0.35 s`); a press held at least the current hold delay is push to talk, a shorter one toggles dictation, and a Control-only shortcut starts recording only after this long; each press reads the setting once at key-down, so a change applies to the next press · `外接键盘` [右 ⌥] with a remove button, or an `添加备用快捷键` button when empty. Footer: `外接键盘没有 fn 键时，用这个备用快捷键听写。` Clicking a key cap enters recording: accent ring, caps dim, caption `按下新快捷键`; Esc or 3 s without input restores the old value. Conflicts show inline `这个快捷键已被“{app}”使用` in `danger`.
+2. **润色强度 Polish strength.** Three selectable option cards in a row: `轻度` (`去掉「嗯」「那个」等口头禅和重复的词，其余照原话`), `标准` (`说错后改口的，只留改正后的说法；分好段落和列表；语气按风格调整`, default), `重写` (`按风格把整段话重新组织成通顺的文字`). Below, a well with `你说：…` and `写出：…` for the selected level. What each level takes from the resolved style (§5.4): sign-off and extra instructions at every level; formality, tone and emoji at `标准` and `重写`, where `标准` adjusts word choice, tone and emoji inside the speaker's own sentence structure and `重写` may reorganize the wording. A sign-off the style asks for is always at the end of the inserted text: when the model leaves it out, dictum appends it. Under the well, a separated switch row `润色结果保留在剪贴板` (default off). On: after each dictation the clipboard holds the inserted final text (the translation in a translation session), also when live-field transcription writes the text into the field and when a polish retry replaces the text in place. Off: the clipboard is restored to what it held before the dictation.
 3. **翻译语言 Translation languages.** First row `说话语言` popup: `自动识别` plus every language the speech engine supports, default `中文（简体）`. Below it, `翻译成`: a reorderable target list with drag grips; the first row carries a `默认` badge; hover shows a remove button; last row `添加语言` (the spoken language is not offered as a target). Default list: `English`. Footer: `第一个是默认目标语言。拖动可以调整顺序，语音条上按这个顺序显示。`
-4. **声音 Sound.** `麦克风` with a 12-segment live level meter and device popup (`自动（{device}）`); `提示音` switch; `听写时暂停其他声音` switch.
+4. **声音 Sound.** `麦克风` with a 12-segment live level meter and device popup (`自动（{device}）`); `更快启动蓝牙麦克风` switch with its explanation underneath in caption text, shown only when the microphone dictum will use is a Bluetooth device (default off); `提示音` switch; `听写时暂停其他声音` switch; `无声提醒` row: a 140pt slider (2–15 s, step 1 s), the value (`5 秒` / `5 s`) at its right, then a switch. Default on at 5 s. When the switch is off, the slider is disabled and the value turns `textTertiary`. When on, the voice bar shows state 3a (§6.4).
 5. **历史与同步 History & Sync.** `同步到 iCloud Drive` switch with status underneath (`2 分钟前已同步 · 1,286 条`, or `已关闭`); `同步文件夹` path (`iCloud Drive › dictum`) with `更改…`; `保留历史` popup (永久 / 1 年 / 1 个月 / 1 周 / 24 小时 / 不保留, default 1 年); `保存录音` switch. Footer: `同步文件夹里只有文字，录音只保存在这台 Mac 上。` Turning sync off asks: `关闭同步后，这台 Mac 上的历史会保留，同步文件夹里的文件不会删除。` Shortening retention asks `将删除 {n} 条早于 {date} 的记录。`
 6. **应用 App.** `开机时启动`, `在 Dock 中显示`, `界面语言` popup (跟随系统 / 简体中文 / English), `高级设置` with an `打开 ↗` button that opens the TypeWhisper settings window.
 
@@ -372,6 +372,7 @@ Apps not covered use the global style. A per-app row wins over a group that cont
 | 通用 | General |
 | 快捷键 / 听写 / 翻译 / 取消 | Shortcuts / Dictate / Translate / Cancel |
 | 按住快捷键：按住说话，松开结束 / 不使用 | When held: Push to talk / Off |
+| 按住判定时间 / {n} 秒 | Hold delay / {n} s |
 | 外接键盘 / 添加备用快捷键 | External keyboard / Add Backup Shortcut |
 | 外接键盘没有 fn 键时，用这个备用快捷键听写。 | Use this shortcut on keyboards without an fn key. |
 | 按下新快捷键 | Press new shortcut |
@@ -380,12 +381,16 @@ Apps not covered use the global style. A per-app row wins over a group that cont
 | 去掉「嗯」「那个」等口头禅和重复的词，其余照原话 | Removes filler words like "um" and repeats; keeps the rest as you said it |
 | 说错后改口的，只留改正后的说法；分好段落和列表；语气按风格调整 | When you correct yourself, keeps only the corrected words; adds paragraphs and lists; matches your style's tone |
 | 按风格把整段话重新组织成通顺的文字 | Rewrites the whole passage smoothly in your style |
+| 润色结果保留在剪贴板 | Keep polished text on clipboard |
 | 翻译语言 / 说话语言 / 自动识别 | Translation languages / Spoken language / Detect automatically |
 | 翻译成 / 默认 / 添加语言 | Translate to / Default / Add Language |
 | 第一个是默认目标语言…… | The first language is the default. Drag to reorder; the voice bar uses this order. |
 | 声音 / 麦克风 / 自动（{device}） | Sound / Microphone / Automatic ({device}) |
+| 更快启动蓝牙麦克风 | Faster Bluetooth start |
+| 在两次听写之间保持蓝牙麦克风处于启用状态…… | Keeps the Bluetooth microphone active between dictations… |
 | 提示音 | Interaction sounds |
 | 听写时暂停其他声音 | Pause other audio while dictating |
+| 无声提醒 / {n} 秒 | Silence alert / {n} s |
 | 历史与同步 / 同步到 iCloud Drive | History & Sync / Sync to iCloud Drive |
 | {time}已同步 · {n} 条 / 已关闭 | Synced {time} · {n} records / Off |
 | 同步文件夹 / 更改… | Sync folder / Change… |
@@ -397,14 +402,14 @@ Apps not covered use the global style. A per-app row wins over a group that cont
 
 **SwiftUI.** `Form` + `.formStyle(.grouped)`; option cards are custom buttons in a `Grid`; translation languages use `List` with `.onMove` inside the form section; launch at login uses `SMAppService.mainApp`.
 
-**Data.** `HotkeyService` / `HotkeyRecorderView`, `PromptProcessingService` (polish level, new), `TranslationService` (targets), `AudioDeviceService`, `SoundService`, `AudioDuckingService`, `HistorySyncPreferences` / `CloudFolderSyncSettingsView`, `HistoryService` retention, `GeneralSettingsView` (launch at login, Dock). Existing views to replace: `GeneralSettingsView`, `HotkeySettingsView`, `HistorySettingsView`, `CloudFolderSyncSettingsView` in the main window.
+**Data.** `HotkeyService` / `HotkeyRecorderView`, `PromptProcessingService` (polish level, new), `DictationViewModel.keepPolishedTextOnClipboard` (the clipboard switch; it covers dictation and translation sessions only, the prompt palette and workflow hotkeys keep reading `preserveClipboard`), `TranslationService` (targets), `AudioDeviceService`, `SoundService`, `AudioDuckingService`, `HistorySyncPreferences` / `CloudFolderSyncSettingsView`, `HistoryService` retention, `GeneralSettingsView` (launch at login, Dock). Existing views to replace: `GeneralSettingsView`, `HotkeySettingsView`, `HistorySettingsView`, `CloudFolderSyncSettingsView` in the main window.
 
 ### 5.6 Speech 语音识别 (`settings-models.html`)
 
 **Layout.** Grouped form, max width 620.
 
-1. **本机 On this Mac.** A radio row for `Qwen3-ASR 1.7B` with a `推荐` badge and subtitle `中英混说准确，不联网也能用 · 3.4 GB`. Right side by state (table below). Indented row `精度` popup (`8-bit · 更快` / `bf16 · 更准`; phase 1 decides the default). Disclosure `更多本机模型` reveals Whisper Large v3 Turbo and Parakeet TDT 0.6B rows with `下载` buttons.
-2. **云端 Cloud.** Radio rows for cloud ASR providers with a status badge (`未配置` neutral, `已连接` success, `密钥无效` danger). Clicking an unconfigured row expands an inline key row: secure field `粘贴 {provider} API 密钥` and `测试并使用`. Footer: `使用云端识别时，录音会发送给所选服务商。`
+1. **本机 On this Mac.** A radio row for `Qwen3-ASR 1.7B` with a `推荐` badge and subtitle `中英混说准确，不联网也能用 · 3.4 GB`. Right side by state (table below). Indented row `精度` popup (`8-bit · 更快` / `bf16 · 更准`; phase 1 decides the default). Disclosure `更多本机模型` reveals Whisper Large v3 Turbo and Parakeet TDT 0.6B rows with `下载` buttons. While WhisperKit downloads, its row shows the speed the downloader measured (`3.2 MB/s`, 11pt tertiary text at the right end of the row); WhisperKit reports progress per file, so there is no byte count or time left, and the speed disappears when the next 10 MB chunk is overdue, the download ends, fails or is cancelled.
+2. **云端 Cloud.** Radio rows for configured cloud ASR providers with a status badge (`已连接` success, `密钥无效` danger). Unconfigured providers sit in one disclosure row `未配置的供应商（{n}）`, collapsed by default; with nothing configured the section shows only that row. Inside it each row carries a `未配置` neutral badge; the disclosure supplies the 14 pt side padding, so its rows and the expanded key row add none of their own and line up with the rows above the disclosure. Clicking an unconfigured row expands an inline key row: secure field `粘贴 {provider} API 密钥` and `测试并使用`. Footer: `使用云端识别时，录音会发送给所选服务商。`
 3. **识别 Recognition.** `说话语言` popup (自动检测 / 中文 / English / …), `说话时显示文字` switch (streaming preview on the voice bar, default on).
 
 **Qwen3 row states.**
@@ -412,7 +417,7 @@ Apps not covered use the global style. A per-app row wins over a group that cont
 | State | Right side | Sidebar status |
 |---|---|---|
 | Ready | `已下载` + `…` menu (`在 Finder 中显示`, `删除模型（3.4 GB）`) | Ready |
-| Downloading | 150pt progress bar, caption `64% · 2.2 / 3.4 GB` and `约 1 分钟`, cancel button | Downloading 64% |
+| Downloading | 150pt progress bar, caption `64% · 2.2 / 3.4 GB`, second caption `3.2 MB/s · 约 1 分钟` (speed from the bytes downloaded in the last 10 seconds, hidden for the first 2 seconds and while the transfer stalls), cancel button | Downloading 64% |
 | Not downloaded | primary `下载` | Speech model needed |
 | Failed | `网络中断，已下载 1.2 GB` in danger + `继续下载` (resumes) | Download failed |
 | Offline | local unchanged; cloud rows dim to 45% and footer `现在没有网络，云端识别暂时不可用。` in warning | Ready |
@@ -432,6 +437,7 @@ Apps not covered use the global style. A per-app row wins over a group that cont
 | 精度：8-bit · 更快 / bf16 · 更准 | Precision: 8-bit · Faster / bf16 · More accurate |
 | 更多本机模型 | More local models |
 | 未配置 / 已连接 / 密钥无效 | Not set up / Connected / Invalid key |
+| 未配置的供应商（{n}） | Providers not set up ({n}) |
 | 粘贴 {provider} API 密钥 / 测试并使用 | Paste {provider} API key / Test and Use |
 | 使用云端识别时，录音会发送给所选服务商。 | With cloud recognition, audio is sent to the provider you choose. |
 | 现在没有网络，云端识别暂时不可用。 | You're offline. Cloud recognition is unavailable. |
@@ -449,6 +455,8 @@ Apps not covered use the global style. A per-app row wins over a group that cont
 - **Left, 276pt.** Ordered list card. Row: drag grip (on hover), order number, 28pt provider tile, name, current model in caption, status dot (success or danger). Footer: `润色和翻译使用第一个；它出错时，自动换下一个。拖动调整顺序。`
 - **Right.** Detail card: 40pt tile, name, role caption (`首选` / `备用 1`), `…` menu (`设为首选`, `自定义接口地址…`, separator, red `移除`). Fields: `API 密钥` secure field with `粘贴` button; `模型` popup filled from the provider's model list. A separator, then a test row: result on the left, `测试连接` button on the right. Results: spinner + `正在测试…`; success `✓ 已连接 · 响应 0.6 秒`; failure `⚠ 密钥无效（401），请检查后重新粘贴` with the key field outlined in `danger`. Other failures: `无法连接，请检查网络或接口地址`, `额度不足（402）`, `请求太频繁（429）`.
 - **OpenAI-compatible** adds `接口地址` (placeholder `https://api.example.com/v1`) above the key field and a free-text model field when the server has no model list.
+- **Magpie** (local AI gateway) has no key field: the preset stores the key `magpie-dictum`. It has no preset model; the model popup lists `GET /v1/models`. Only a profile added from the Magpie preset gets this behavior; a custom profile with the same address does not. Opening the detail and `测试连接` check `GET /api/hello`; when Magpie does not answer, the key field's place shows `⚠ Magpie 没有运行。打开 Magpie 后再测试连接。` in `warning`, the test row stays empty, and the row's status dot turns `danger`. When Magpie answers, `测试连接` reads the model list before it sends the test request.
+- **Current model.** The list row caption and the model popup show the model polish uses: the row's model, else the provider's selected model, else its recommended model, else the first listed model.
 
 **Providers and presets.**
 
@@ -464,11 +472,12 @@ Apps not covered use the global style. A per-app row wins over a group that cont
 | Kimi | Kimi | api.moonshot.cn/v1 | `OpenAICompatiblePlugin` preset |
 | Zhipu | 智谱 | open.bigmodel.cn/api/paas/v4 | `OpenAICompatiblePlugin` preset |
 | SiliconFlow | 硅基流动 | api.siliconflow.cn/v1 | `OpenAICompatiblePlugin` preset |
+| Magpie | Magpie | 127.0.0.1:{port}/v1 (port from `$XDG_CONFIG_HOME/magpie/settings.json`, or `~/.config/magpie/settings.json` when that variable is not set; default 3425; read when the plugin loads and when Magpie is added) | `OpenAICompatiblePlugin` preset |
 | Custom | OpenAI 兼容 | user entered | `OpenAICompatiblePlugin` |
 
 Phase 2 confirms each preset URL against the provider's docs before shipping.
 
-**States.** Normal; first provider failing (red dot in list, sidebar shows `使用备用模型`); none configured: centered empty state with sparkle glyph, `接入一个 AI 模型`, `AI 模型负责去掉口头禅、整理段落和翻译。没有接入时，dictum 只插入识别出的原文。`, and a 4-column grid of provider tiles; clicking a tile adds it and opens its detail with the key field focused.
+**States.** Normal; first provider failing (red dot in list, sidebar shows `使用备用模型`); none configured: centered empty state with sparkle glyph, `接入一个 AI 模型`, `AI 模型负责去掉口头禅、整理段落和翻译。没有接入时，dictum 只插入识别出的原文。`, and an adaptive grid of provider tiles (180pt minimum column width, 8pt gaps, 760pt maximum grid width; four columns at the default window width, fewer in narrower windows). Provider names stay complete on one line at 12pt, and the description keeps its 520pt maximum width. The empty state scrolls vertically when needed. Clicking a tile adds it and opens its detail with the key field focused.
 
 **Copy.**
 
@@ -484,6 +493,7 @@ Phase 2 confirms each preset URL against the provider's docs before shipping.
 | 密钥无效（401），请检查后重新粘贴 | Invalid key (401). Check it and paste again. |
 | 无法连接，请检查网络或接口地址 | Can't connect. Check your network or endpoint. |
 | 额度不足（402） / 请求太频繁（429） | Out of credit (402) / Too many requests (429) |
+| Magpie 没有运行。打开 Magpie 后再测试连接。 | Magpie isn't running. Open Magpie, then test the connection again. |
 | 接入一个 AI 模型 | Connect an AI model |
 | AI 模型负责去掉口头禅、整理段落和翻译。没有接入时，dictum 只插入识别出的原文。 | The AI model removes fillers, organizes paragraphs, and translates. Without one, dictum inserts exactly what it heard. |
 
@@ -493,7 +503,7 @@ Phase 2 confirms each preset URL against the provider's docs before shipping.
 
 ### 5.8 Onboarding 上手引导 (`onboarding.html`)
 
-A separate 640 × 540 window, centered, shown on first launch and from Home's `练习一次`. Close and minimize are disabled until the last step (traffic lights greyed except close, which asks `稍后再设置？` and leaves the app usable in the menu bar). Top: 8 progress dots (current is an 18pt accent pill, past dots tertiary). Bottom bar: `返回` (plain, hidden on first and last step), `跳过` (practice steps only), primary `继续`, disabled until the step's goal is met. Steps slide in from the right (0.35 s ease-out, 14pt offset).
+A separate 640 × 540 window, centered, shown on first launch and from Home's `练习一次`. Close and minimize are disabled until the last step (traffic lights greyed except close, which asks `稍后再设置？` and leaves the app usable in the menu bar). Top: 8 progress dots (current is an 18pt accent pill, past dots tertiary). Bottom bar: `返回` (plain, hidden on first and last step), `跳过` (practice steps only), `下一步` (practice steps only, always enabled: closes onboarding as complete and opens Home, so a user who does not want to try dictation now goes straight into the app; a practice recording or transcription still running is cancelled like a voice-bar cancel, so nothing is inserted into any window, and leaving a practice step through `返回`, `跳过`, `继续` or the window closing does the same), primary `继续`, disabled until the step's goal is met. Steps slide in from the right (0.35 s ease-out, 14pt offset).
 
 | # | Step | Content | Goal to continue |
 |---|---|---|---|
@@ -512,7 +522,7 @@ A separate 640 × 540 window, centered, shown on first launch and from Home's `�
 |---|---|
 | 说话，就能打字 | Talk, and it's typed |
 | 在任何输入框里按一下 fn，说完再按一下。dictum 会去掉口头禅、整理好段落，把文字放到光标处。 | Press fn in any text field, talk, then press fn again. dictum cleans up filler words, organizes paragraphs, and puts the text at your cursor. |
-| 开始 / 继续 / 返回 / 跳过 / 开始使用 | Get Started / Continue / Back / Skip / Start Using dictum |
+| 开始 / 继续 / 返回 / 跳过 / 下一步 / 开始使用 | Get Started / Continue / Back / Skip / Next / Start Using dictum |
 | 开启权限 | Turn on access |
 | 录音和文字只在你按下快捷键时处理。 | Audio and text are only processed when you press the shortcut. |
 | 麦克风 / 听你说话 / 允许 | Microphone / To hear you / Allow |
@@ -578,19 +588,22 @@ All states are in `voice-bar.html` ("全部状态"). The live demo at the top ru
 | 1 | Idle | nothing running | nothing | Fn pressed |
 | 2 | Preparing 准备中 | Fn pressed while the engine loads | spinner, `准备中` at 70% white, waveform already live, timer, cancel. Audio is already being captured (pre-roll buffer), nothing is lost. | engine ready → Listening |
 | 3 | Listening 聆听 | recording, no words yet | live dot, waveform, timer, cancel, done | first partial text → Listening with text |
+| 3a | Silence alert 无声提醒 | listening, the General → Sound → `无声提醒` switch is on, and for its seconds since capture became ready the input delivered only digital silence (the loudest buffer RMS is exactly 0, the same test as `麦克风只传来了静音`) | amber `mic.slash.fill` in place of the live dot, `5 秒内没有听到声音，请检查麦克风` in place of the waveform, timer, cancel, done; 460pt wide. In a translation session the control row stays the state 5 row (language chip, purple waveform, timer, cancel, done) and an open target menu stays open; the amber `mic.slash.fill` and the message take one 22pt line above the row (padding 14 18 2), so the bar is a 460 × 82pt card with radius 20. Recording continues. The message goes to the error log once per recording. | first sound → Listening; Fn → Polishing; Esc → Cancelled |
 | 4 | Listening with text | partial results arrive | bar expands to 460pt with spring; committed text white, tail dimmed | Fn → Polishing; Esc → Cancelled |
 | 5 | Translating 翻译 | Fn + Left Shift | language chip replaces the live dot; purple-tinted waveform; Chinese streaming text | Fn → Translating (processing) |
 | 6 | Target menu | click chip | dark menu above the bar: target languages in Settings order with a check, separator, `编辑语言…`; recording continues | pick or click outside |
 | 7 | Polishing 润色中 / 翻译中 | Fn pressed to stop | three bouncing dots + `润色中` (or `翻译中`), the final transcript with a left-to-right shimmer, cancel only | text inserted → Inserted |
 | 8 | Inserted 已插入 | text pasted into the field | collapses to a pill: green check (pop), `已插入` + `32 字` / `18 words` | fades out after 1.2 s |
 | 9 | Copied 已复制 | no focused text field | copy symbol, `已复制，没有找到输入框`, key cap `⌘V` | 3 s |
-| 10 | Error, recovered | polish or translation failed | warning triangle (amber), `润色失败，已插入原文` (translation: `翻译失败，已插入原话`), `重试` (re-runs polishing or translation and replaces the inserted text when the field still holds it; otherwise copies) | 4 s |
+| 10 | Error, recovered | polish or translation failed | warning triangle (amber), `润色失败，已插入原文` (translation: `翻译失败，已插入原话`), `重试` (re-runs polishing or translation and replaces the inserted text when the field still holds it; otherwise copies) | 8 s |
 | 11 | Error, blocking | mic unavailable or permission missing | red mic symbol, `无法使用麦克风`, `打开设置`, close button | user closes or acts |
-| 12 | No speech 没有声音 | stopped with only silence | dim mic symbol, `没有听到声音`; no history record | 2 s |
+| 12 | No speech 没有声音 | stopped with only silence | dim mic symbol, `没有听到声音`; no history record | 8 s |
 | 13 | Model downloading | Fn pressed before the local model is ready and no cloud engine is set | progress ring, `语音模型下载中 62%`, `查看` opens Speech | 3 s; recording does not start |
-| 14 | Offline or no AI key | recognition worked but polishing could not run | cloud symbol, `未连接 AI 模型，已插入原文`, `设置` opens AI Models | 4 s |
+| 14 | Offline or no AI key | recognition worked but polishing could not run | cloud symbol, `未连接 AI 模型，已插入原文`, `设置` opens AI Models | 8 s |
 | 15 | Countdown | recording reaches 8:00 | amber progress ring draining over 60 s, timer turns amber and counts down `0:42` | at 9:00 stops automatically → Polishing, everything kept |
-| 16 | Cancelled 已取消 | Esc while listening or polishing | `已取消` + `恢复`, a thin line drains along the bottom over 3 s | 3 s fade; the recording stays in History as a cancelled record; `恢复` processes and inserts it |
+| 16 | Cancelled 已取消 | Esc while listening or polishing | `已取消` + `恢复`, a 2pt white @ 45% line inside the pill, inset 22pt (the corner radius) from each end and 3pt from the bottom, drains from the right over 3 s | 3 s fade; the recording stays in History as a cancelled record; `恢复` processes and inserts it |
+
+Every other timed error (for example an insertion or recognition failure) also stays at least 8 s; a long message stays longer, up to 12 s. Success states (8, 9) keep their shorter times.
 
 Transitions between states animate the container size with `spring` and cross-fade the contents (0.2 s). Never re-create the panel between states.
 
@@ -605,6 +618,7 @@ Transitions between states animate the container size with `spring` and cross-fa
 | 润色失败，已插入原文 · 重试 | Polishing failed. Original inserted. · Retry |
 | 翻译失败，已插入原话 · 重试 | Translation failed. What you said was inserted. · Retry |
 | 无法使用麦克风 · 打开设置 | Microphone unavailable · Open Settings |
+| {n} 秒内没有听到声音，请检查麦克风 | No sound in {n} s. Check your microphone. |
 | 没有听到声音 | Didn't hear anything |
 | 语音模型下载中 {p}% · 查看 | Downloading speech model {p}% · View |
 | 未连接 AI 模型，已插入原文 · 设置 | No AI model connected. Original inserted. · Settings |
@@ -613,7 +627,7 @@ Transitions between states animate the container size with `spring` and cross-fa
 
 ### 6.6 Data
 
-`DictationViewModel` state (`idle`, `recording`, `processing`, `inserting`, `error`) drives states 1–4, 7, 8, 10, 11. Partial text: `StreamingHandler`. Levels: `AudioRecordingService` meter. Insertion and the copy fallback: `TextInsertionService`. Cancel and restore: `DictationRecoveryAudioStore`, `DictationRecoveryViewModel`. Timer limits: new constants (warn at 480 s, stop at 540 s). Translation pair: the spoken language and the ordered target list from General → Translation languages; translation runs through the AI model chain with the resolved app style.
+`DictationViewModel` state (`idle`, `recording`, `processing`, `inserting`, `error`) drives states 1–4, 7, 8, 10, 11. Partial text: `StreamingHandler`. Levels: `AudioRecordingService` meter. Insertion and the copy fallback: `TextInsertionService`. Cancel and restore: `DictationRecoveryAudioStore`, `DictationRecoveryViewModel`. Timer limits: new constants (warn at 480 s, stop at 540 s). Translation pair: the spoken language and the ordered target list from General → Translation languages; translation runs through the AI model chain with the resolved app style. Silence alert (3a): `SilenceAlertWatch` in `DictationViewModel`, fed by `AudioRecordingService.peakRawAudioLevel`; the settings are `DictationViewModel.silenceAlertEnabled` and `silenceAlertSeconds`.
 
 ## 7. Menu bar 菜单栏 (`menu-bar.html`)
 
@@ -657,5 +671,5 @@ Phases 1, 2, 3, 4, and 5B own their page files and string tables. Keep shared sh
 - Pass `tableName` to `GroupedFormSection`, `GroupedFormToggle`, `DictumPopup`, `Badge`, `Banner`, `EmptyState`, `OptionCard`, `StatTile`, `Toast`, `KeyCapView`, and `DictumShortcutControl`. It defaults to `DictumShell` for existing shell callers. The section's title and footer share that table. `SoundSection` reads its existing title from `Localizable` and its toggles from `DictumShell`.
 - Use `DictumPopup(title:selection:tableName:value:options:)` for a native popup with the prototype's control surface. Tagged options provide the visible title; `value` provides the localized VoiceOver value. Use `DictumControlStyle(kind: .smallButton)` for small neutral buttons.
 - Use your own table for page keys. For example, `GroupedFormSection(title: "Polish strength", tableName: "DictumStyle") { ... }` and `GroupedFormToggle(title: "Enabled", isOn: $enabled, tableName: "DictumStyle")` require no shell resource edits. Pass `LocalizedStringKey` for computed keys. `StatTile.value` is an already formatted value. Key caps accept a key name and an optional caller table for translated key names.
-- Navigate with `DictumNavigation.shared.open(.speech)` or the matching `DictumPage` case. Add files under `TypeWhisper/Dictum/`; Xcode discovers them through the synchronized folder.
+- Navigate with `DictumNavigation.shared.open(.speech)` or the matching `DictumPage` case. Add files under `dictum/Dictum/`; Xcode discovers them through the synchronized folder.
 - Check a login launch with `scripts/dictum-verify.sh run --login-item --audio-file <clip>`. This sends the macOS login Apple Event to the app. Normal login launches keep the main window closed. Setup keeps a Dock icon while its window is visible.

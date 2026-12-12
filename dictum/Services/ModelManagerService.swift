@@ -264,7 +264,7 @@ final class ModelManagerService: ObservableObject {
     private var dictationModelLoadingRevealDelay: Duration = .milliseconds(750)
 
     private var passiveRestoreSelection: (providerId: String, instance: ObjectIdentifier)?
-    private var dictationPrewarm: (key: ObjectIdentifier, plugin: any TranscriptionEnginePlugin)?
+    private var dictationPrewarm: (key: ObjectIdentifier, modelOverride: String?, plugin: any TranscriptionEnginePlugin)?
     private var dictationModelLoadMonitor: Task<Void, Never>?
     private let providerKey = UserDefaultsKeys.selectedEngine
     private let modelKey = UserDefaultsKeys.selectedModelId
@@ -1273,11 +1273,13 @@ final class ModelManagerService: ObservableObject {
             return
         }
         let key = ObjectIdentifier(nsPlugin)
-        guard dictationPrewarm?.key != key else { return }
-        endDictationModelPrewarm()
-
+        if let prewarm = dictationPrewarm, prewarm.key == key, prewarm.modelOverride == cloudModelOverride {
+            return
+        }
+        // 先保护新的使用再结束旧的预热，同一个引擎换模型时不会被立即卸载。
         beginAutoUnloadProtectedUse(of: plugin)
-        dictationPrewarm = (key, plugin)
+        endDictationModelPrewarm()
+        dictationPrewarm = (key, cloudModelOverride, plugin)
 
         // A model override goes through selectModel() at transcription time, and Apple
         // Speech prepares per language; both keep their existing on-demand path.

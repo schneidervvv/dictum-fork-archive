@@ -4,6 +4,11 @@ struct SoundSection: View {
     @ObservedObject private var devices = ServiceContainer.shared.audioDeviceService
     @ObservedObject private var dictation = DictationViewModel.shared
     @ObservedObject private var audio = ServiceContainer.shared.audioRecordingService
+    @AppStorage(UserDefaultsKeys.airPodsInstantStartEnabled) private var fasterBluetoothStart = false
+
+    static func showsFasterBluetoothStart(_ devices: AudioDeviceService) -> Bool {
+        devices.resolvedRecordingInputSelection().usesBluetoothTransport
+    }
 
     private var level: Float { audio.isRecording ? audio.audioLevel : devices.previewAudioLevel }
 
@@ -16,6 +21,10 @@ struct SoundSection: View {
             return automaticLabel
         }
         return devices.displayName(for: device)
+    }
+
+    private var silenceAlertSecondsText: String {
+        String(localized: "\(dictation.silenceAlertSeconds) s", table: "DictumShell")
     }
 
     var body: some View {
@@ -40,6 +49,21 @@ struct SoundSection: View {
                     }
                 }
             }
+            if Self.showsFasterBluetoothStart(devices) {
+                GroupedFormRow(separated: true) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Faster Bluetooth start", tableName: "DictumShell")
+                        Text("Keeps the Bluetooth microphone active between dictations. Audio between dictations is discarded. This shows the orange microphone indicator, uses more battery, and keeps headset audio in call-quality mode.", tableName: "DictumShell")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle(isOn: $fasterBluetoothStart) { Text("Faster Bluetooth start", tableName: "DictumShell") }
+                        .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                }
+                .onChange(of: fasterBluetoothStart) { _, _ in
+                    audio.handleBluetoothInstantStartPreferenceChange()
+                }
+            }
             GroupedFormToggle(title: "Interaction sounds", isOn: $dictation.soundFeedbackEnabled, tableName: "DictumShell")
             GroupedFormToggle(title: "Pause other audio while dictating", isOn: Binding(
                 get: { dictation.mediaPauseEnabled || dictation.audioDuckingEnabled },
@@ -48,6 +72,27 @@ struct SoundSection: View {
                     dictation.audioDuckingEnabled = enabled
                 }
             ))
+            GroupedFormRow(separated: true) {
+                Text("Silence alert", tableName: "DictumShell")
+                Spacer()
+                Slider(
+                    value: Binding(
+                        get: { Double(dictation.silenceAlertSeconds) },
+                        set: { dictation.silenceAlertSeconds = Int($0.rounded()) }
+                    ),
+                    in: Double(SilenceAlert.secondsRange.lowerBound)...Double(SilenceAlert.secondsRange.upperBound),
+                    step: 1
+                ) { Text("Silence alert", tableName: "DictumShell") }
+                    .labelsHidden().controlSize(.small).frame(width: 140)
+                    .disabled(!dictation.silenceAlertEnabled)
+                    .accessibilityValue(Text(silenceAlertSecondsText))
+                Text(verbatim: silenceAlertSecondsText)
+                    .monospacedDigit()
+                    .foregroundStyle(dictation.silenceAlertEnabled ? DictumTheme.textSecondary : DictumTheme.textTertiary)
+                    .frame(minWidth: 36, alignment: .trailing)
+                Toggle(isOn: $dictation.silenceAlertEnabled) { Text("Silence alert", tableName: "DictumShell") }
+                    .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+            }
             if let message = devices.selectedDeviceStatusMessage {
                 Text(message).font(DictumTheme.Typography.secondary).foregroundStyle(DictumTheme.danger).padding(10)
             }

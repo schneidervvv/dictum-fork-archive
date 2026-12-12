@@ -110,7 +110,7 @@ final class DictationSessionFixture {
         TranslationLanguageStore.Keys.spoken, TranslationLanguageStore.Keys.targets, TranslationLanguageStore.Keys.current,
         TranslationLanguageStore.Keys.migrated, TranslationLanguageStore.Keys.legacyTarget, TranslationLanguageStore.Keys.legacyTargets,
         UserDefaultsKeys.historyEnabled, UserDefaultsKeys.preserveClipboard, UserDefaultsKeys.saveAudioWithHistory,
-        UserDefaultsKeys.historyRetentionDays
+        UserDefaultsKeys.historyRetentionDays, UserDefaultsKeys.keepPolishedTextOnClipboard
     ]
 
     let model: DictationViewModel
@@ -125,6 +125,7 @@ final class DictationSessionFixture {
     let recorder: AudioRecordingService
     let recoveryStore: DictationRecoveryAudioStore
     let recent: RecentTranscriptionStore
+    let insertion: TextInsertionService
     let pasteboard: NSPasteboard
     let samples = Array(repeating: Float(0.25), count: Int(AudioRecordingService.targetSampleRate))
     /// 下一次停止录音时交出的录音，默认是 1 秒的 `samples`。
@@ -195,7 +196,7 @@ final class DictationSessionFixture {
                 textInsertionService: insertion, textDiffService: TextDiffService(), dictionaryService: dictionary,
                 defaults: defaults, persistLatestAttempt: false),
             snippetService: snippets, soundService: sounds,
-            audioDeviceService: AudioDeviceService(initialInputDevices: [], monitorDeviceChanges: false, probeCompatibilities: false),
+            audioDeviceService: TestSupport.makeAudioDeviceServiceWithoutInputs(),
             promptActionService: PromptActionService(appSupportDirectory: directory),
             promptProcessingService: processing, appFormatterService: AppFormatterService(),
             punctuationStrategyResolver: PunctuationStrategyResolver(profileStore: punctuation),
@@ -205,7 +206,7 @@ final class DictationSessionFixture {
         model.soundFeedbackEnabled = false
         model.audioDuckingEnabled = false
         model.mediaPauseEnabled = false
-        model.preserveClipboard = false
+        model.pasteboardProvider = { pasteboard }
         model.cancellationBehavior = .singleEscape
 
         self.model = model
@@ -219,6 +220,7 @@ final class DictationSessionFixture {
         self.hotkeys = hotkeys
         self.recorder = recorder
         self.recoveryStore = recoveryStore
+        self.insertion = insertion
         self.pasteboard = pasteboard
         self.recent = recent
         self.recorded = recorded
@@ -280,6 +282,8 @@ class DictationSessionTestCase: XCTestCase {
         defaults.set(true, forKey: UserDefaultsKeys.historyEnabled)
         defaults.removeObject(forKey: UserDefaultsKeys.historyRetentionDays)
         defaults.set(false, forKey: UserDefaultsKeys.preserveClipboard)
+        // 会话测试从剪贴板读取插入的文字，默认打开「润色结果保留在剪贴板」。
+        defaults.set(true, forKey: UserDefaultsKeys.keepPolishedTextOnClipboard)
         defaults.set(true, forKey: UserDefaultsKeys.saveAudioWithHistory)
         defaults.set(true, forKey: TranslationLanguageStore.Keys.migrated)
         defaults.set("en", forKey: TranslationLanguageStore.Keys.spoken)

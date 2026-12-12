@@ -599,6 +599,9 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         var prerollMilliseconds: Double = 0
         var readinessSignalPending = false
     }
+    /// Uptime at which the first freshly started engine of the current recording start was
+    /// running; 0 until then, and 0 when the recording reused a prepared input.
+    private let recordingEngineStartUptime = OSAllocatedUnfairLock(initialState: UInt64(0))
     /// Samples at the head of `sampleBuffer` that were captured before the recording request
     /// (the handed-off pre-roll). Guarded by `bufferLock`.
     private var prerollHeadSampleCount = 0
@@ -817,6 +820,18 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
     /// from the pre-roll buffer. Zero when the pre-roll is off or was not armed.
     var lastPrerollMilliseconds: Double {
         prerollHandoffState.withLock { $0.prerollMilliseconds }
+    }
+
+    /// When the last recording start had a freshly started engine running. Nil when it
+    /// reused a prepared input.
+    var lastEngineStartUptimeNanoseconds: UInt64? {
+        let uptime = recordingEngineStartUptime.withLock { $0 }
+        return uptime == 0 ? nil : uptime
+    }
+
+    private func noteRecordingEngineStarted() {
+        let now = DispatchTime.now().uptimeNanoseconds
+        recordingEngineStartUptime.withLock { if $0 == 0 { $0 = now } }
     }
 
     /// Runs the preparation that the stop gate rejected, once the last stop has finished. It
@@ -1302,7 +1317,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             deviceID: deviceID,
             usesBluetoothTransport: true,
             reason: "bluetooth-instant-start-prewarm"
-        ) else {
+        ) != nil else {
             outputVolumeGuard.clear()
             return
         }
@@ -2060,6 +2075,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         commitStart: @escaping () -> Bool
     ) throws {
         try throwIfRecordingStartCancelled(shouldCancel)
+        recordingEngineStartUptime.withLock { $0 = 0 }
         #if DEBUG
         if let url = DictumDebugAudioConfiguration.fileURL {
             try startAudioFileInput(url, requestUptimeNanoseconds: requestUptimeNanoseconds, commitStart: commitStart)
@@ -2088,7 +2104,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         let routeActivationRequest = selectedRouteActivationRequest
         outputVolumeGuard.captureBaseline()
 
-        guard inputActivationGuard.activateIfNeeded(
+        guard let inputActivation = inputActivationGuard.activateIfNeeded(
             deviceID: routeActivationRequest.inputDeviceID,
             usesBluetoothTransport: routeActivationRequest.usesBluetoothTransport,
             reason: "recording-start"
@@ -2104,7 +2120,8 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                 && self.preparedBluetoothInput?.engine.isRunning == true
         }
         do {
-            if !hasRunningPreparedInput {
+            // 蓝牙麦克风本来就是系统默认输入时，这次开始没有切换默认输入，不必等待切换稳定。
+            if !hasRunningPreparedInput, inputActivation == .switchedDefault {
                 try waitForBluetoothRouteStabilizationIfNeeded(
                     inputDeviceID: routeActivationRequest.inputDeviceID,
                     usesBluetoothTransport: routeActivationRequest.usesBluetoothTransport,
@@ -2140,6 +2157,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             do {
                 try startRecordingOverride()
                 try throwIfRecordingStartCancelled(shouldCancel)
+                try throwIfBluetoothInputLeftTheDefault(routeActivationRequest)
                 guard commitStart() else { throw CancellationError() }
                 outputVolumeGuard.restoreIfRaised(reason: "recording-start-override")
                 outputVolumeGuard.clear()
@@ -2256,6 +2274,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             }
 
             try throwIfRecordingStartCancelled(shouldCancel)
+            try throwIfBluetoothInputLeftTheDefault(routeActivationRequest)
             guard commitStart() else { throw CancellationError() }
             finishBluetoothInputStartupIfNeeded()
             signalPrerollReadinessIfNeeded()
@@ -2987,6 +3006,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         let engineStartTime = CFAbsoluteTimeGetCurrent()
         do {
             try engine.start()
+            noteRecordingEngineStarted()
             armStartupConfigurationChangeGuard(for: engine, expectedTapFormat: configuredCapture.tapFormat)
             // Open the post-start quiescence window so configuration-change
             // notifications caused by our own AudioUnitSetProperty / start
@@ -3064,6 +3084,18 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                 usesBluetoothTransport: _selectedInputDeviceUsesBluetoothTransport
             )
         }
+    }
+
+    /// Bluetooth input records from the system default input. When another app changes that
+    /// default during the start, the recording would capture the other device.
+    private func throwIfBluetoothInputLeftTheDefault(
+        _ request: (inputDeviceID: AudioDeviceID?, usesBluetoothTransport: Bool)
+    ) throws {
+        guard request.usesBluetoothTransport,
+              let deviceID = request.inputDeviceID,
+              !inputActivationGuard.isDefaultInput(deviceID) else { return }
+        logger.warning("Default input moved away from Bluetooth input \(deviceID) during recording start")
+        throw AudioRecordingError.audioRoutingConflict
     }
 
     private func waitForBluetoothRouteStabilizationIfNeeded(
@@ -3515,6 +3547,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
         engineLock.withLock { debugAudioFileInput = input }
         setRecordingActive(true)
         input.start()
+        noteRecordingEngineStarted()
         logger.notice("Debug audio input started at real-time pace")
     }
     #endif

@@ -88,16 +88,16 @@ final class VoiceBarFailureStateTests: XCTestCase {
         XCTAssertTrue(VoiceBarPresentation.replacesLegacyIndicator(dictation))
 
         var remainedAt: TimeInterval = 0
-        while presentation.isActive, Date().timeIntervalSince(start) < 8 {
+        while presentation.isActive, Date().timeIntervalSince(start) < 12 {
             try await Task.sleep(for: .milliseconds(50))
             presentation.refresh(dictation)
             if presentation.isActive { remainedAt = Date().timeIntervalSince(start) }
         }
         let shownFor = Date().timeIntervalSince(start)
         XCTAssertFalse(presentation.isActive)
-        // 反馈时长是听写模型的 actionDisplayDuration（默认 2.5 秒），不会一直停在屏幕上。
-        XCTAssertGreaterThan(remainedAt, 2.0)
-        XCTAssertLessThan(shownFor, 4.5)
+        // 报错停留 8 秒，之后自动消失。
+        XCTAssertGreaterThan(remainedAt, 7.5)
+        XCTAssertLessThan(shownFor, 9.5)
     }
 
     func testEngineNotReadyShowsFailureThatOpensSpeech() async throws {

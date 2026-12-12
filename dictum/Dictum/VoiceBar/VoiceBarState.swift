@@ -5,6 +5,8 @@ enum VoiceBarState: Equatable {
     case preparing
     case listening
     case listeningWithText
+    /// 录音中的无声提醒：录音继续，收到声音后回到聆听。翻译会话保留语言按钮。
+    case silentInput(String, translation: Bool)
     case translating
     case targetMenu
     case polishing(translating: Bool)
@@ -53,6 +55,20 @@ enum VoiceBarState: Equatable {
         return Array(message.split(separator: "\n", omittingEmptySubsequences: true).prefix(2).map(String.init))
     }
 
+    /// 翻译会话的录音状态：按钮行左侧是语言按钮。
+    var showsLanguageChip: Bool {
+        switch self {
+        case .translating, .targetMenu, .silentInput(_, translation: true): true
+        default: false
+        }
+    }
+
+    /// 翻译会话的无声提醒：按钮行放不下提醒文字，文字显示在按钮行上方的文字区。
+    var translationSilenceMessage: String? {
+        guard case .silentInput(let message, translation: true) = self else { return nil }
+        return message
+    }
+
     /// 按钮行的高度：两行文字的限时错误比单行高 16pt，其余状态 44pt。
     var rowHeight: CGFloat { failureLines.count > 1 ? 60 : 44 }
 
@@ -73,6 +89,7 @@ enum VoiceBarState: Equatable {
         var targetMenuOpen = false
         var duration: TimeInterval = 0
         var cancellationRemaining: TimeInterval?
+        var silenceWarning: String?
     }
 
     static func derive(_ input: Input) -> Self {
@@ -105,6 +122,7 @@ enum VoiceBarState: Equatable {
         case .processing: return .polishing(translating: input.translation)
         case .recording:
             if input.duration >= 480 { return .countdown(seconds: max(0, Int(ceil(540 - input.duration)))) }
+            if let warning = input.silenceWarning { return .silentInput(warning, translation: input.translation) }
             if input.translation { return input.targetMenuOpen ? .targetMenu : .translating }
             return input.confirmedText.isEmpty && input.tentativeText.isEmpty ? .listening : .listeningWithText
         }

@@ -1645,7 +1645,8 @@ final class OpenAICompatiblePlugin: NSObject,
         let isMagpieDeepSeek = (host == "127.0.0.1" || host == "localhost")
             && url.port == 3425 && model.hasPrefix("deepseek/")
         let isDeepSeek = host == "api.deepseek.com" || isMagpieDeepSeek
-        let maxTokens = isDeepSeek && thinkingEnabled ? 16_384 : 4096
+        // DeepSeek 使用其文档中的默认上限：关闭思考 8K，开启思考 64K。
+        let maxTokens = isDeepSeek ? (thinkingEnabled ? 65_536 : 8192) : 4096
         requestBody[outputTokenParameter.rawValue] = maxTokens
         if let temperature {
             requestBody["temperature"] = temperature
@@ -2814,7 +2815,7 @@ private struct OpenAICompatibleSettingsView: View {
                 reloadProfiles(selecting: selectedProfile.id, preserveInputs: true)
             }
 
-            Text("Adds the nonstandard Chat Completions thinking field only when enabled. Leave off unless your provider documents support.", bundle: bundle)
+            Text("Sends the nonstandard Chat Completions thinking field when enabled. DeepSeek models always receive an explicit on or off value. Leave off unless your provider documents support.", bundle: bundle)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

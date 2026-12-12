@@ -1277,7 +1277,7 @@ final class OpenAICompatiblePluginTests: XCTestCase {
             let data = try XCTUnwrap(store.sessions.last?.requestedRequests.last?.httpBody)
             let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
             XCTAssertEqual(body["thinking"] as? [String: String], expected.map { ["type": $0] }, "\(url) \(model)")
-            XCTAssertEqual(body["max_tokens"] as? Int, enabled ? 16_384 : 4096)
+            XCTAssertEqual(body["max_tokens"] as? Int, expected == nil ? 4096 : (enabled ? 65_536 : 8192), "\(url) \(model)")
         }
     }
 

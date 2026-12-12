@@ -21,6 +21,10 @@
 
 - **两项按住判定测试只有约 100 ms 的调度余量**：`testSixTenthsSettingHalfSecondReleaseKeepsRecording` 与 `testChangedSettingAppliesToTheNextPress` 在 0.6 秒判定时间下真实等待 500 ms 后断言仍是轻按；并行测试导致主线程唤醒延迟超过 100 ms 时会误判为按住而失败。可选做法：注入时钟，或加大等待与判定时间的差距。影响：开发。位置：`dictumTests/Dictum/VoiceBar/HybridHotkeyTimingTests.swift:109`、`:140`（b9628e2b）。出处：PR #53 第 2 轮审查 Consider 1。证据：无，只有文字描述。记录时间：2026-12-12。
 
+## 语音条
+
+- **重试后原位替换时语音条短暂显示旧文字的字数**：润色或翻译失败后点「重试」，文字在原位置被替换时，语音条显示 `.inserted`，字数取自 `recentTranscriptionStore` 中重试前的原文（例如 20 字中文重试成 8 个英文词，仍显示「已插入 · 20 字」），约 1.2 秒后消失。`retryPolish()` 没有更新最近转写记录。`FeedbackBannerTimingTests.testRetryOutcomeReplacesThePolishFailureOnTheVoiceBar` 只覆盖未替换（`.copied`）的分支。影响：低。位置：`dictum/ViewModels/DictationViewModel.swift:4986`、`dictum/Dictum/VoiceBar/VoiceBarPanel.swift:158`（8b22ecbc）。出处：PR #57 第 2 轮审查 Consider 1。证据：无，只有文字描述。记录时间：2026-12-12。
+
 ## 剪贴板
 
 - **导入设置备份后「润色结果保留在剪贴板」要重启才生效**：应用运行时导入含 `keepPolishedTextOnClipboard` 的备份（高级设置或 `/v1/settings-backup/import`）只写入偏好，`DictationViewModel` 和通用页开关仍用旧值，直到重启。`preserveClipboard`、声音反馈等旧设置有同样的行为。可选做法：为该键接上偏好变化回调。影响：低。位置：`dictum/Services/SettingsBackupExporter.swift:1034`（7c93acde）。出处：PR #51 第 2 轮审查 Consider 2。证据：无，只有文字描述。记录时间：2026-12-12。

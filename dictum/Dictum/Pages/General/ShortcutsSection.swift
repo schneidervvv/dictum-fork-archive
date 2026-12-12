@@ -3,9 +3,13 @@ import SwiftUI
 struct ShortcutsSection: View {
     @ObservedObject private var dictation = DictationViewModel.shared
     @State private var conflict = false
+    @AppStorage(UserDefaultsKeys.hotkeyHoldThreshold) private var holdThreshold = HotkeyService.defaultHoldThreshold
 
     private var primarySlot: HotkeySlotType { dictation.hotkeys(for: .hybrid).isEmpty ? .toggle : .hybrid }
     private var hotkeys: [UnifiedHotkey] { dictation.hotkeys(for: primarySlot) }
+    private var holdThresholdValue: Text {
+        Text("\(holdThreshold.formatted(.number.precision(.fractionLength(2)))) s", tableName: "DictumShell")
+    }
 
     var body: some View {
         GroupedFormSection(title: "Shortcuts", footer: "Use this shortcut on keyboards without an fn key.") {
@@ -32,6 +36,18 @@ struct ShortcutsSection: View {
                     Text("Push to talk", tableName: "DictumShell").tag(true)
                     Text("Off", tableName: "DictumShell").tag(false)
                 }
+            }
+            GroupedFormRow(separated: true) {
+                Text("Hold delay", tableName: "DictumShell")
+                Spacer()
+                Slider(value: $holdThreshold, in: HotkeyService.holdThresholdRange, step: HotkeyService.holdThresholdStep)
+                    .frame(width: 160)
+                    .accessibilityLabel(Text("Hold delay", tableName: "DictumShell"))
+                    .accessibilityValue(holdThresholdValue)
+                holdThresholdValue
+                    .monospacedDigit()
+                    .foregroundStyle(DictumTheme.textSecondary)
+                    .frame(minWidth: 48, alignment: .trailing)
             }
             GroupedFormRow(separated: true) {
                 Text("External keyboard", tableName: "DictumShell")

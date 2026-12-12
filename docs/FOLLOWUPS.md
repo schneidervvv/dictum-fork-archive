@@ -10,5 +10,4 @@
 
 ## AI 模型
 
-- **Magpie 改端口后旧配置认不出 Magpie**：兼容接口配置按接口地址的主机名和端口对应到预设。用户在 Magpie 里改了端口（`~/.config/magpie/settings.json` 的 `port`）后，已添加的 Magpie 行仍指向旧端口，页面不再把它当作 Magpie：标志变成中性符号，密钥栏重新出现，也不显示「没有运行」提示。可选做法：在兼容接口配置里保存创建它的预设 id，按 id 识别。影响：低。位置：`dictum/Dictum/Polish/ProviderConfiguration.swift:39`（ce507d6f）。出处：Issue #45 实现。证据：无，只有文字描述。记录时间：2026-12-12。
-- **「Magpie 没有运行」提示没有实机截图**：这台 Mac 上 Magpie 由负责人使用，不能退出，所以没有在运行中的应用里看到这条提示；判断逻辑由 `MagpieStatusTests`（正常回应、其他服务、404、端口无人监听）覆盖。影响：低。位置：`dictum/Dictum/Pages/AIModelsPage.swift:147`（ce507d6f）。出处：Issue #45 实现。证据：`MagpieStatusTests`。记录时间：2026-12-12。
+- **Magpie 改端口后已添加的 Magpie 行仍连旧端口**：Magpie 行按创建时的预设 id 识别，改端口后仍显示 Magpie 标志、不显示密钥栏；但它的接口地址仍是添加时的端口，打开详情和测试连接会显示「Magpie 没有运行」。用户需要在「自定义接口地址…」里改成新端口，或移除后重新添加。可选做法：插件启用时读到的端口和 Magpie 行地址的端口不同时，更新这一行的地址。影响：低。位置：`dictumPluginSDK/Plugins/OpenAICompatiblePlugin/OpenAICompatiblePlugin.swift`（`reloadMagpiePort`）。出处：Issue #45 实现；PR #52 第 1 轮审查修复后缩小范围。证据：`/tmp/dictum-magpie-r1/02-magpie-not-running.png`（地址指向无人监听的端口时的界面）。记录时间：2026-12-12。

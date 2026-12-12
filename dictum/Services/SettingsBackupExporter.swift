@@ -192,6 +192,7 @@ enum SettingsBackupExporter {
         var microphoneBoostEnabled: Bool? = nil
         var cancellationBehavior: String? = nil
         var requireSecondEscapeToCancelRecording: Bool? = nil
+        var hotkeyHoldThreshold: Double? = nil
         // Dictation Recovery
         var dictationRecoveryLanguage: String? = nil
         var dictationRecoveryAutomaticFallbackEnabled: Bool? = nil
@@ -249,6 +250,7 @@ enum SettingsBackupExporter {
             if transcribeShortQuietClipsAggressively != nil { count += 1 }
             if microphoneBoostEnabled != nil { count += 1 }
             if cancellationBehavior != nil || requireSecondEscapeToCancelRecording != nil { count += 1 }
+            if hotkeyHoldThreshold != nil { count += 1 }
             if dictationRecoveryLanguage != nil { count += 1 }
             if dictationRecoveryAutomaticFallbackEnabled != nil { count += 1 }
             if dictationRecoveryHedgeEnabled != nil { count += 1 }
@@ -588,6 +590,9 @@ enum SettingsBackupExporter {
                 transcribeShortQuietClipsAggressively: userDefaults.object(forKey: UserDefaultsKeys.transcribeShortQuietClipsAggressively) as? Bool,
                 microphoneBoostEnabled: userDefaults.object(forKey: UserDefaultsKeys.microphoneBoostEnabled) as? Bool,
                 cancellationBehavior: DictationViewModel.loadCancellationBehavior(defaults: userDefaults).rawValue,
+                hotkeyHoldThreshold: userDefaults.object(forKey: UserDefaultsKeys.hotkeyHoldThreshold) == nil
+                    ? nil
+                    : HotkeyService.holdThreshold(in: userDefaults),
                 dictationRecoveryLanguage: userDefaults.string(forKey: UserDefaultsKeys.dictationRecoveryLanguage),
                 dictationRecoveryAutomaticFallbackEnabled: userDefaults.object(forKey: UserDefaultsKeys.dictationRecoveryAutomaticFallbackEnabled) as? Bool,
                 dictationRecoveryHedgeEnabled: userDefaults.object(forKey: UserDefaultsKeys.dictationRecoveryHedgeEnabled) as? Bool,
@@ -1046,6 +1051,13 @@ enum SettingsBackupExporter {
             apply(cancellationBehavior.rawValue, forKey: UserDefaultsKeys.cancellationBehavior)
             cancellationBehaviorDidChange?(cancellationBehavior)
         }
+        apply(
+            preferences.hotkeyHoldThreshold.flatMap { value -> Double? in
+                guard value.isFinite, HotkeyService.holdThresholdRange.contains(value) else { return nil }
+                return value
+            },
+            forKey: UserDefaultsKeys.hotkeyHoldThreshold
+        )
         apply(preferences.dictationRecoveryLanguage, forKey: UserDefaultsKeys.dictationRecoveryLanguage)
         apply(preferences.dictationRecoveryAutomaticFallbackEnabled, forKey: UserDefaultsKeys.dictationRecoveryAutomaticFallbackEnabled)
         apply(preferences.dictationRecoveryHedgeEnabled, forKey: UserDefaultsKeys.dictationRecoveryHedgeEnabled)

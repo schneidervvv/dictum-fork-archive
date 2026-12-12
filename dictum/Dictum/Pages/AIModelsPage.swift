@@ -14,10 +14,11 @@ struct AIModelsPage: View {
     @State private var testing = false
     @State private var enteringCustomModel = false
     @State private var hoveredProvider: UUID?
-    @State private var testResult: ConnectionResult?
+    @State private var testResult: ProviderConfiguration.ConnectionOutcome?
+    /// 只对 Magpie 预设有值：nil 表示还没检查完。
+    @State private var magpieRunning: Bool?
     @FocusState private var keyFocused: Bool
 
-    enum ConnectionResult { case connected(Double), failed(String) }
     private var selected: LLMFallbackPriorityItem? {
         processing.fallbackPriorityList.first { $0.id == selection } ?? processing.fallbackPriorityList.first
     }
@@ -86,7 +87,7 @@ struct AIModelsPage: View {
                         logo(item, size: 28)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(verbatim: name(item)).lineLimit(1)
-                            Text(verbatim: item.modelId ?? processing.defaultModelId(for: item.providerId) ?? "")
+                            Text(verbatim: ProviderConfiguration.effectiveModelID(item, processing: processing) ?? "")
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer(minLength: 0)
@@ -138,18 +139,28 @@ struct AIModelsPage: View {
                     TextField("https://api.example.com/v1", text: $endpoint).onSubmit { saveEndpoint(item) }
                 }
             }
-            VStack(alignment: .leading, spacing: 6) {
-                Text("API key", tableName: "DictumStyle").font(.system(size: 12)).foregroundStyle(.secondary)
-                HStack {
-                    SecureField(hasStoredKey ? "••••••••••••" : "", text: $key).textFieldStyle(.plain).focused($keyFocused)
-                        .accessibilityLabel(Text("API key", tableName: "DictumStyle")).onSubmit { saveKey(item) }
-                        .padding(.horizontal, 10).frame(height: 28)
-                        .background(DictumTheme.control, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(
-                            processing.failedFallbackIDs.contains(item.id) ? DictumTheme.danger : DictumTheme.controlBorder, lineWidth: 0.5))
-                    Button {
-                        if let pasted = NSPasteboard.general.string(forType: .string) { key = pasted; saveKey(item) }
-                    } label: { Text("Paste", tableName: "DictumStyle") }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary)
+            if isMagpie(item) {
+                // Magpie 的密钥由预设自动填写，不显示密钥栏；网关没有运行时在这里提示。
+                if magpieRunning == false {
+                    HStack(spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                        Text("provider.magpie.notRunning", tableName: "DictumStyle")
+                    }.font(.system(size: 12)).foregroundStyle(DictumTheme.warning)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("API key", tableName: "DictumStyle").font(.system(size: 12)).foregroundStyle(.secondary)
+                    HStack {
+                        SecureField(hasStoredKey ? "••••••••••••" : "", text: $key).textFieldStyle(.plain).focused($keyFocused)
+                            .accessibilityLabel(Text("API key", tableName: "DictumStyle")).onSubmit { saveKey(item) }
+                            .padding(.horizontal, 10).frame(height: 28)
+                            .background(DictumTheme.control, in: RoundedRectangle(cornerRadius: 6))
+                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(
+                                processing.failedFallbackIDs.contains(item.id) ? DictumTheme.danger : DictumTheme.controlBorder, lineWidth: 0.5))
+                        Button {
+                            if let pasted = NSPasteboard.general.string(forType: .string) { key = pasted; saveKey(item) }
+                        } label: { Text("Paste", tableName: "DictumStyle") }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
                 }
             }
             modelPicker(item)
@@ -167,6 +178,9 @@ struct AIModelsPage: View {
                     case .failed(let message):
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(DictumTheme.danger)
                         Text(LocalizedStringKey(message), tableName: "DictumStyle").foregroundStyle(DictumTheme.danger)
+                    case .magpieNotRunning:
+                        // 提示显示在密钥栏的位置，这里不重复。
+                        EmptyView()
                     }
                 }
                 Spacer(minLength: 4)
@@ -191,7 +205,7 @@ struct AIModelsPage: View {
                 }
                     .accessibilityLabel(Text("Model", tableName: "DictumStyle"))
             } else {
-                let current = item.modelId ?? processing.defaultModelId(for: item.providerId) ?? models.first?.id ?? ""
+                let current = ProviderConfiguration.effectiveModelID(item, processing: processing) ?? ""
                 Picker(selection: Binding(
                     get: { current },
                     set: { newValue in
@@ -254,6 +268,15 @@ struct AIModelsPage: View {
             keyFocused = true
         } catch { testResult = .failed("provider.configurationError") }
     }
+    private func isMagpie(_ item: LLMFallbackPriorityItem) -> Bool {
+        ProviderConfiguration.presetID(providerID: item.providerId) == "magpie"
+    }
+    /// 打开详情时检查 Magpie 是否在运行；运行时顺带重新读取模型清单，添加时没有运行、之后才打开的情况也能拿到模型。
+    private func checkMagpie(_ item: LLMFallbackPriorityItem) async {
+        let running = await ProviderConfiguration.magpieIsRunning(baseURL: endpoint)
+        if selected?.id == item.id { magpieRunning = running }
+        if running { ProviderConfiguration.refreshModels(item.providerId) }
+    }
     private func remove(_ item: LLMFallbackPriorityItem) {
         ProviderConfiguration.removeFallback(item, from: processing)
     }
@@ -269,6 +292,7 @@ struct AIModelsPage: View {
         endpoint = ""
         customModel = selected?.modelId ?? ""
         modelsKnown = true
+        magpieRunning = nil
         showEndpoint = false
         enteringCustomModel = false
         if let item = selected, !item.providerId.hasPrefix("openai-compatible") {
@@ -284,6 +308,7 @@ struct AIModelsPage: View {
             showEndpoint = (snapshot["name"] as? String).map {
                 $0.hasPrefix(localizedBase) || $0.hasPrefix("OpenAI Compatible")
             } == true
+            if isMagpie(item) { Task { await checkMagpie(item) } }
         }
     }
     @discardableResult private func saveKey(_ item: LLMFallbackPriorityItem) -> Bool {
@@ -315,17 +340,11 @@ struct AIModelsPage: View {
         testing = true
         testResult = nil
         Task { @MainActor in
-            let start = Date()
-            do {
-                _ = try await processing.processWorkflow(prompt: "Return only OK.", text: "Connection test",
-                    providerOverride: item.providerId, cloudModelOverride: item.modelId, temperatureDirective: .providerDefault)
-                processing.recordConnectionResult(for: item, succeeded: true)
-                if selected?.id == item.id { testResult = .connected(Date().timeIntervalSince(start)) }
-                ProviderConfiguration.refreshModels(item.providerId)
-            } catch {
-                processing.recordConnectionResult(for: item, succeeded: false)
-                let message = ProviderConfiguration.connectionErrorKey(error)
-                if selected?.id == item.id { testResult = .failed(message) }
+            let outcome = await ProviderConfiguration.testConnection(item, processing: processing)
+            if selected?.id == item.id {
+                testResult = outcome
+                // Magpie 没有运行时只显示它自己的提示，不再报笼统的「无法连接」。
+                if isMagpie(item) { magpieRunning = outcome != .magpieNotRunning }
             }
             testing = false
         }

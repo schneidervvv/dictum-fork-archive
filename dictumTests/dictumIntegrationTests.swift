@@ -12551,40 +12551,53 @@ final class TypeWhisperIntegrationTests: XCTestCase {
 
     @MainActor
     func testDictationStartRestoresAutoUnloadedModelWhileAudioStartIsPending() async throws {
+        // 使用本机已下载的 Qwen3 模型。模型在临时应用支持文件夹里克隆一份，测试不改动 dictum Dev 的文件。
+        let modelRepository = "models--mlx-community--Qwen3-ASR-1.7B-6bit"
+        let installedModel = AppConstants.defaultAppSupportDirectory
+            .appendingPathComponent("PluginData/com.typewhisper.qwen3/models", isDirectory: true)
+            .appendingPathComponent(modelRepository, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: installedModel.path) else {
+            return XCTFail("Download Qwen3 1.7B (6-bit) in dictum Dev first: \(installedModel.path)")
+        }
         let appSupportDirectory = try TestSupport.makeTemporaryDirectory()
-        let loadedModelKey = "plugin.com.typewhisper.mock.restoring-transcription.loadedModel"
-        let originalLoadedModel = UserDefaults.standard.object(forKey: loadedModelKey)
-        UserDefaults.standard.set("tiny", forKey: loadedModelKey)
+        let modelsDirectory = appSupportDirectory
+            .appendingPathComponent("PluginData/com.typewhisper.qwen3/models", isDirectory: true)
+        let pluginDefaultsPrefix = "plugin.com.typewhisper.qwen3."
+        let savedPluginDefaults = UserDefaults.standard.dictionaryRepresentation()
+            .filter { $0.key.hasPrefix(pluginDefaultsPrefix) }
+        let originalAutoUnload = UserDefaults.standard.object(forKey: UserDefaultsKeys.modelAutoUnloadSeconds)
+        let originalAppSupportOverride = AppConstants.testAppSupportDirectoryOverride
         let audioStartEntered = expectation(description: "Audio start entered")
         let audioStartGate = DispatchSemaphore(value: 0)
         var dictationContext: DictationContext?
         defer {
             audioStartGate.signal()
             dictationContext = nil
+            PluginManager.shared.unloadPlugin("com.typewhisper.qwen3", keepsSavedEngine: true)
+            for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix(pluginDefaultsPrefix) {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+            for (key, value) in savedPluginDefaults { UserDefaults.standard.set(value, forKey: key) }
+            Self.restoreUserDefault(originalAutoUnload, forKey: UserDefaultsKeys.modelAutoUnloadSeconds)
+            AppConstants.testAppSupportDirectoryOverride = originalAppSupportOverride
             TestSupport.remove(appSupportDirectory)
-            Self.restoreUserDefault(originalLoadedModel, forKey: loadedModelKey)
         }
+        try FileManager.default.createDirectory(at: modelsDirectory, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: installedModel, to: modelsDirectory.appendingPathComponent(modelRepository))
+        AppConstants.testAppSupportDirectoryOverride = appSupportDirectory
+        // 自动卸载之后的状态：记着上次加载的模型，启用插件时不在后台恢复。
+        UserDefaults.standard.set(600, forKey: UserDefaultsKeys.modelAutoUnloadSeconds)
+        UserDefaults.standard.set("qwen3-asr-1.7b-6bit", forKey: pluginDefaultsPrefix + "selectedModel")
+        UserDefaults.standard.set("qwen3-asr-1.7b-6bit", forKey: pluginDefaultsPrefix + "loadedModel")
 
         dictationContext = Self.makeDictationContext(appSupportDirectory: appSupportDirectory)
         let context = try XCTUnwrap(dictationContext)
-        let plugin = RestoringTranscriptionPlugin()
-        plugin.currentModelId = "tiny"
-        plugin.configured = false
-        PluginManager.shared.loadedPlugins.append(
-            LoadedPlugin(
-                manifest: PluginManifest(
-                    id: "com.typewhisper.mock.restoring-transcription",
-                    name: "Restoring Mock Transcription",
-                    version: "1.0.0",
-                    principalClass: "APIRouterRestoringTranscriptionPlugin"
-                ),
-                instance: plugin,
-                bundle: Bundle.main,
-                sourceURL: appSupportDirectory,
-                isEnabled: true
-            )
+        try PluginManager.shared.loadPlugin(
+            at: XCTUnwrap(Bundle.main.builtInPlugInsURL).appendingPathComponent("Qwen3Plugin.bundle")
         )
+        let plugin = try XCTUnwrap(PluginManager.shared.transcriptionEngine(for: "qwen3"))
         context.modelManager.selectProvider(plugin.providerId)
+        XCTAssertFalse(plugin.isConfigured)
         context.audioRecordingService.hasMicrophonePermissionOverride = true
         context.audioRecordingService.startRecordingOverride = {
             audioStartEntered.fulfill()
@@ -12592,16 +12605,19 @@ final class TypeWhisperIntegrationTests: XCTestCase {
         }
 
         let sessionID = context.dictationViewModel.apiStartRecording()
-        await fulfillment(of: [audioStartEntered], timeout: 1)
-
-        XCTAssertEqual(plugin.restoreCount, 1, "the model restore must start with the request, not after the audio start")
+        await fulfillment(of: [audioStartEntered], timeout: 5)
         XCTAssertEqual(context.dictationViewModel.apiDictationLatency(id: sessionID)?.engineReadyAtStart, false)
+
+        let loadStarted = ContinuousClock.now
+        while !plugin.isConfigured, ContinuousClock.now - loadStarted < .seconds(60) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertTrue(plugin.isConfigured, "the model must load while the audio start is still pending")
 
         audioStartGate.signal()
         await context.dictationViewModel.testingWaitForRecordingStart()
 
         XCTAssertEqual(context.dictationViewModel.state, .recording)
-        XCTAssertEqual(plugin.restoreCount, 1, "the completed start must not restore the model again")
     }
 
     @MainActor

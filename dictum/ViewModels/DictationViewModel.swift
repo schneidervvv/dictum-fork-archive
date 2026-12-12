@@ -1103,19 +1103,13 @@ final class DictationViewModel: ObservableObject {
     }
 
     var canStartAPIRecording: Bool {
-        HistoryRetranscriptionActivity.recordID == nil && (state == .idle || canReplaceUndeliveredTranscriptOffer)
+        HistoryRetranscriptionActivity.recordID == nil && (state == .idle || canReplaceActionFeedback)
     }
 
-    /// The Insert offer stays up for a while, so a new dictation replaces it, as the dictation
-    /// hotkey does. A running Insert must finish first, or its paste could land during the
-    /// new dictation.
-    private var canReplaceUndeliveredTranscriptOffer: Bool {
-        guard state == .inserting,
-              !isInsertingUndeliveredTranscript,
-              case .insertUndeliveredTranscript? = actionFeedbackAction else {
-            return false
-        }
-        return true
+    /// 提示条（报错停留 8 秒、插入提议）期间，新的听写替换它，和听写快捷键一样。
+    /// 正在运行的插入或工作流要先结束，否则它的粘贴会落进新的听写；「已取消」的恢复窗口也要先结束。
+    private var canReplaceActionFeedback: Bool {
+        canDismissActionFeedback && cancelledRecordingDeadline == nil
     }
 
     var activeWorkflowId: UUID? {
@@ -1142,7 +1136,7 @@ final class DictationViewModel: ObservableObject {
     }
 
     func apiStartRecording(forcedWorkflowId: UUID? = nil, mode: DictationMode = .dictation) -> UUID {
-        if canReplaceUndeliveredTranscriptOffer {
+        if canReplaceActionFeedback {
             indicatorFeedbackLifetime.finishImmediately()
         }
         let sessionID = UUID()
@@ -3231,7 +3225,7 @@ final class DictationViewModel: ObservableObject {
             showNotchFeedback(
                 message: errorMessage,
                 icon: "waveform.badge.exclamationmark",
-                duration: 1.8
+                duration: Self.errorFeedbackMinimumDuration
             )
             return
         case .discardNoSpeech:
@@ -3245,7 +3239,7 @@ final class DictationViewModel: ObservableObject {
             showNotchFeedback(
                 message: errorMessage,
                 icon: "mic.slash",
-                duration: 2.0
+                duration: Self.errorFeedbackMinimumDuration
             )
             return
         case .discardDigitalSilence:
@@ -3385,7 +3379,7 @@ final class DictationViewModel: ObservableObject {
                     showRecoveryAwareFeedback(
                         message: errorMessage,
                         icon: "text.magnifyingglass",
-                        duration: 2.0,
+                        duration: Self.errorFeedbackMinimumDuration,
                         recoveryPreservation: recoveryPreservation
                     )
                     soundService.play(.error, enabled: soundFeedbackEnabled)

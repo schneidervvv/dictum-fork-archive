@@ -88,7 +88,9 @@ struct AIModelsPage: View {
                         logo(item, size: 28)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(verbatim: name(item)).lineLimit(1)
-                            Text(verbatim: item.modelId ?? processing.defaultModelId(for: item.providerId) ?? "")
+                            // 与模型选择框和润色时实际使用的模型一致：没有选择时显示列表里的第一个。
+                            Text(verbatim: item.modelId ?? processing.defaultModelId(for: item.providerId)
+                                 ?? processing.modelsForProvider(item.providerId).first?.id ?? "")
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer(minLength: 0)

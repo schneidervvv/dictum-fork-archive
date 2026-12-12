@@ -1317,7 +1317,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             deviceID: deviceID,
             usesBluetoothTransport: true,
             reason: "bluetooth-instant-start-prewarm"
-        ) else {
+        ) != nil else {
             outputVolumeGuard.clear()
             return
         }
@@ -2103,12 +2103,8 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
 
         let routeActivationRequest = selectedRouteActivationRequest
         outputVolumeGuard.captureBaseline()
-        // 蓝牙麦克风本来就是系统默认输入时，这次开始不会切换默认输入，不必等待切换稳定。
-        let bluetoothInputWasAlreadyDefault = routeActivationRequest.usesBluetoothTransport
-            && routeActivationRequest.inputDeviceID != nil
-            && defaultInputController.defaultInputDeviceID() == routeActivationRequest.inputDeviceID
 
-        guard inputActivationGuard.activateIfNeeded(
+        guard let inputActivation = inputActivationGuard.activateIfNeeded(
             deviceID: routeActivationRequest.inputDeviceID,
             usesBluetoothTransport: routeActivationRequest.usesBluetoothTransport,
             reason: "recording-start"
@@ -2124,7 +2120,8 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                 && self.preparedBluetoothInput?.engine.isRunning == true
         }
         do {
-            if !hasRunningPreparedInput, !bluetoothInputWasAlreadyDefault {
+            // 蓝牙麦克风本来就是系统默认输入时，这次开始没有切换默认输入，不必等待切换稳定。
+            if !hasRunningPreparedInput, inputActivation == .switchedDefault {
                 try waitForBluetoothRouteStabilizationIfNeeded(
                     inputDeviceID: routeActivationRequest.inputDeviceID,
                     usesBluetoothTransport: routeActivationRequest.usesBluetoothTransport,
@@ -2160,6 +2157,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             do {
                 try startRecordingOverride()
                 try throwIfRecordingStartCancelled(shouldCancel)
+                try throwIfBluetoothInputLeftTheDefault(routeActivationRequest)
                 guard commitStart() else { throw CancellationError() }
                 outputVolumeGuard.restoreIfRaised(reason: "recording-start-override")
                 outputVolumeGuard.clear()
@@ -2276,6 +2274,7 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
             }
 
             try throwIfRecordingStartCancelled(shouldCancel)
+            try throwIfBluetoothInputLeftTheDefault(routeActivationRequest)
             guard commitStart() else { throw CancellationError() }
             finishBluetoothInputStartupIfNeeded()
             signalPrerollReadinessIfNeeded()
@@ -3085,6 +3084,18 @@ final class AudioRecordingService: ObservableObject, @unchecked Sendable {
                 usesBluetoothTransport: _selectedInputDeviceUsesBluetoothTransport
             )
         }
+    }
+
+    /// Bluetooth input records from the system default input. When another app changes that
+    /// default during the start, the recording would capture the other device.
+    private func throwIfBluetoothInputLeftTheDefault(
+        _ request: (inputDeviceID: AudioDeviceID?, usesBluetoothTransport: Bool)
+    ) throws {
+        guard request.usesBluetoothTransport,
+              let deviceID = request.inputDeviceID,
+              !inputActivationGuard.isDefaultInput(deviceID) else { return }
+        logger.warning("Default input moved away from Bluetooth input \(deviceID) during recording start")
+        throw AudioRecordingError.audioRoutingConflict
     }
 
     private func waitForBluetoothRouteStabilizationIfNeeded(

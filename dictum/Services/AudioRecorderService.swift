@@ -1084,7 +1084,7 @@ final class AudioRecorderService: ObservableObject, @unchecked Sendable {
                 deviceID: microphoneSelection.deviceID,
                 usesBluetoothTransport: true,
                 reason: "recorder-mic-start"
-            ) else {
+            ) != nil else {
                 throw RecorderError.engineStartFailed(String(localized: "Selected microphone conflicts with the current audio route."))
             }
 

@@ -397,8 +397,19 @@ final class DictationViewModel: ObservableObject {
     @Published var preserveClipboard: Bool {
         didSet { UserDefaults.standard.set(preserveClipboard, forKey: UserDefaultsKeys.preserveClipboard) }
     }
+    /// 通用页「润色结果保留在剪贴板」：听写和翻译结束后剪贴板留下插入的最终文字；关闭时恢复原剪贴板。
+    /// 提示词面板和工作流快捷键仍按 `preserveClipboard` 处理。
+    @Published var keepPolishedTextOnClipboard: Bool {
+        didSet { UserDefaults.standard.set(keepPolishedTextOnClipboard, forKey: UserDefaultsKeys.keepPolishedTextOnClipboard) }
+    }
     @Published var mediaPauseEnabled: Bool {
         didSet { UserDefaults.standard.set(mediaPauseEnabled, forKey: UserDefaultsKeys.mediaPauseEnabled) }
+    }
+    @Published var silenceAlertEnabled: Bool {
+        didSet { UserDefaults.standard.set(silenceAlertEnabled, forKey: UserDefaultsKeys.silenceAlertEnabled) }
+    }
+    @Published var silenceAlertSeconds: Int {
+        didSet { UserDefaults.standard.set(silenceAlertSeconds, forKey: UserDefaultsKeys.silenceAlertSeconds) }
     }
     @Published var transcribeShortQuietClipsAggressively: Bool {
         didSet { Self.persistTranscribeShortQuietClipsAggressively(transcribeShortQuietClipsAggressively) }
@@ -452,9 +463,9 @@ final class DictationViewModel: ObservableObject {
     private var polishRetryTask: Task<Void, Never>?
     @Published private(set) var isModelLoading = false
     @Published private(set) var isRecordingInputReady = false
-    /// The running recording has delivered only digital silence so far: a muted microphone
-    /// or a dead input stream. Shown while recording instead of only after the stop (#1606).
+    /// 无声提醒正在显示：输入就绪后满设定秒数，录音仍然只有数字静音。
     @Published private(set) var isRecordingInputSilent = false
+    private var silenceAlertWatch = SilenceAlertWatch()
     @Published var actionFeedbackMessage: String?
     @Published var actionFeedbackIcon: String?
     @Published var actionFeedbackIsError: Bool = false
@@ -673,7 +684,7 @@ final class DictationViewModel: ObservableObject {
 
     var silentInputWarningMessage: String? {
         guard state == .recording, isRecordingInputSilent else { return nil }
-        return String(localized: "No sound from the microphone. Is it muted?")
+        return SilenceAlert.message(seconds: silenceAlertSeconds)
     }
 
     var rejectedShortcutWarningMessage: String? {
@@ -836,7 +847,12 @@ final class DictationViewModel: ObservableObject {
         self.indicatorTranscriptPreviewFontSizeOffset = Self.loadIndicatorTranscriptPreviewFontSizeOffset()
         self.livePreviewEngineId = Self.loadLivePreviewEngineId()
         self.preserveClipboard = UserDefaults.standard.bool(forKey: UserDefaultsKeys.preserveClipboard)
+        self.keepPolishedTextOnClipboard = UserDefaults.standard.bool(forKey: UserDefaultsKeys.keepPolishedTextOnClipboard)
         self.mediaPauseEnabled = UserDefaults.standard.bool(forKey: UserDefaultsKeys.mediaPauseEnabled)
+        self.silenceAlertEnabled = UserDefaults.standard.object(forKey: UserDefaultsKeys.silenceAlertEnabled) as? Bool ?? true
+        self.silenceAlertSeconds = (UserDefaults.standard.object(forKey: UserDefaultsKeys.silenceAlertSeconds) as? Int)
+            .map { min(max($0, SilenceAlert.secondsRange.lowerBound), SilenceAlert.secondsRange.upperBound) }
+            ?? SilenceAlert.defaultSeconds
         self.transcribeShortQuietClipsAggressively = Self.loadTranscribeShortQuietClipsAggressively()
         self.cancellationBehavior = Self.loadCancellationBehavior()
         self.microphoneBoostEnabled = Self.loadMicrophoneBoostEnabled()
@@ -1164,9 +1180,8 @@ final class DictationViewModel: ObservableObject {
         await startTask?.value
     }
 
-    func testingUpdateRecordingInputSilence(recordingDuration: TimeInterval) {
-        self.recordingDuration = recordingDuration
-        updateRecordingInputSilence()
+    func testingUpdateRecordingInputSilence(now: Date) {
+        updateRecordingInputSilence(now: now)
     }
 
     func testingWaitForPostInsertionPersistence() async {
@@ -3601,6 +3616,9 @@ final class DictationViewModel: ObservableObject {
                                 ? finalObservation
                                 : nil
                             insertedTextForCorrectionTracking = insertionText
+                            if keepPolishedTextOnClipboard {
+                                copyToClipboard(insertionText)
+                            }
                             if shouldAutoEnterAfterInsertion {
                                 if liveFieldTranscriptSession.targetIsCurrentlyFocused {
                                     try? await Task.sleep(for: .milliseconds(50))
@@ -3646,7 +3664,7 @@ final class DictationViewModel: ObservableObject {
                         // needs the paste to have landed before insertText returns.
                         insertionResult = try await textInsertionService.insertText(
                             insertionText,
-                            preserveClipboard: preserveClipboard,
+                            preserveClipboard: !keepPolishedTextOnClipboard,
                             autoEnter: shouldAutoEnterAfterInsertion,
                             outputFormat: resolvedOutputFormat,
                             awaitPasteVerification: learningPreInsertionObservation != nil,
@@ -4707,7 +4725,7 @@ final class DictationViewModel: ObservableObject {
                 // No Auto Enter: the focused field may belong to another app than the dictation.
                 result = try await textInsertionService.insertText(
                     insertionText,
-                    preserveClipboard: preserveClipboard,
+                    preserveClipboard: !keepPolishedTextOnClipboard,
                     outputFormat: transcript.outputFormat,
                     detectMissedTextField: true
                 )
@@ -4981,9 +4999,8 @@ final class DictationViewModel: ObservableObject {
                         NSRange(location: snapshot.caretLocation - length, length: length),
                         with: polished, expectedState: observation) == .verified
                 }
-                if !replaced {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(polished, forType: .string)
+                if !replaced || keepPolishedTextOnClipboard {
+                    copyToClipboard(polished)
                 }
                 polishFailure = nil
                 polishRetry = nil
@@ -5327,6 +5344,10 @@ final class DictationViewModel: ObservableObject {
         let text = entry.finalText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
 
+        copyToClipboard(text)
+    }
+
+    private func copyToClipboard(_ text: String) {
         let pasteboard = pasteboardProvider()
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
@@ -5807,6 +5828,7 @@ final class DictationViewModel: ObservableObject {
         cancellationSamples = []
         recordingDuration = 0
         isRecordingInputSilent = false
+        silenceAlertWatch = SilenceAlertWatch()
 #if DEBUG
         if let index = CommandLine.arguments.firstIndex(of: "--dictum-recording-elapsed"),
            CommandLine.arguments.indices.contains(index + 1),
@@ -5833,21 +5855,22 @@ final class DictationViewModel: ObservableObject {
         recordingTimer = nil
         recordingDuration = 0
         isRecordingInputSilent = false
+        silenceAlertWatch = SilenceAlertWatch()
     }
 
-    private func updateRecordingInputSilence() {
-        let isSilent = state == .recording
-            && isRecordingInputReady
-            && isRecordingInputSilentSoFar(
-                recordingDuration: recordingDuration,
-                peakLevel: audioRecordingService.peakRawAudioLevel
-            )
-        if isRecordingInputSilent != isSilent {
-            isRecordingInputSilent = isSilent
-            if isSilent, let silentInputWarningMessage {
-                accessibilityAnnouncementService.announceWarning(silentInputWarningMessage)
-            }
+    private func updateRecordingInputSilence(now: Date = Date()) {
+        let firstAlert = silenceAlertWatch.update(
+            now: now,
+            delay: silenceAlertEnabled ? TimeInterval(silenceAlertSeconds) : nil,
+            inputReady: state == .recording && isRecordingInputReady,
+            peakLevel: audioRecordingService.peakRawAudioLevel
+        )
+        if isRecordingInputSilent != silenceAlertWatch.isAlerting {
+            isRecordingInputSilent = silenceAlertWatch.isAlerting
         }
+        guard firstAlert, let silentInputWarningMessage else { return }
+        accessibilityAnnouncementService.announceWarning(silentInputWarningMessage)
+        errorLogService.addEntry(message: silentInputWarningMessage, category: "recording")
     }
 }
 
@@ -6283,11 +6306,6 @@ private let digitalSilenceMinimumDuration: TimeInterval = 1.0
 
 func isDigitalSilence(_ samples: [Float]) -> Bool {
     !samples.contains { $0 != 0 }
-}
-
-/// The peak is the loudest buffer RMS so far, which stays exactly zero only for digital silence.
-func isRecordingInputSilentSoFar(recordingDuration: TimeInterval, peakLevel: Float) -> Bool {
-    recordingDuration >= digitalSilenceMinimumDuration && peakLevel == 0
 }
 
 func classifyShortSpeech(

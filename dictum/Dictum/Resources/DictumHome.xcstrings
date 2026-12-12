@@ -20,6 +20,7 @@
     "Microphone unavailable": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Microphone unavailable"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"无法使用麦克风"}}}},
     "Settings": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Settings"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"设置"}}}},
     "Didn't hear anything": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Didn't hear anything"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"没有听到声音"}}}},
+    "No sound in %lld s. Check your microphone.": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"No sound in %lld s. Check your microphone."}},"zh-Hans":{"stringUnit":{"state":"translated","value":"%lld 秒内没有听到声音，请检查麦克风"}}}},
     "Downloading speech model": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Downloading speech model"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"语音模型下载中"}}}},
     "Speech model not downloaded": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Speech model not downloaded"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"未下载语音模型"}}}},
     "View": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"View"}},"zh-Hans":{"stringUnit":{"state":"translated","value":"查看"}}}},

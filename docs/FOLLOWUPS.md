@@ -22,3 +22,13 @@
 - **蓝牙录音有时 5 秒后才就绪并只录到静音**：机主 2026-12-12 的 25 次蓝牙听写中有 4 次在约 4.95 秒时才判定输入就绪，随后整段只有数字静音或启动失败；其中 17:27 那次系统日志里没有出现建立蓝牙通话连接（eSCO）的请求，应用在静音 3 秒后重建音频引擎一次，仍没有声音。原因未查明，这台 Mac mini 没有麦克风，无法复现。影响：中。位置：`dictum/Services/AudioRecordingService.swift:2668`（1907deec）。出处：PR fast-start（#44）实测。证据：`/usr/bin/log show --start "2026-12-12 17:27:35" --end "2026-12-12 17:27:50" --predicate 'process == "dictum" OR process == "coreaudiod"'`，日志中的 `Dictation latency: failed=true ... requestToFirstAudioBufferMs=4970.2`。记录时间：2026-12-12。
 - **听写结束后耳机通话模式又被打开几秒**：机主的系统日志显示，听写停止、通话连接拆除后约 0.15 秒又建立了一次新的通话连接，并保持 1.5 到 4 秒才拆除（例如 16:50:01.193 建立、16:50:05.043 拆除）。这段时间麦克风处于打开状态，耳机音质也降到通话模式。由谁打开尚未查明。影响：低。出处：PR fast-start（#44）实测。证据：`/usr/bin/log show --start "2026-12-12 16:49:55" --end "2026-12-12 16:50:06" --predicate 'process == "coreaudiod" AND eventMessage CONTAINS "TriggerSCOAudio"'`。记录时间：2026-12-12。
 - **应用每 100 毫秒查询一次系统权限**：机主正在运行的 dictum 在空闲时每 100 毫秒发出一次 `TCCAccessRequest() IPC`，持续不断。来源未查明。影响：低。出处：PR fast-start（#44）实测。证据：`/usr/bin/log show --last 10s --predicate 'process == "dictum" AND eventMessage CONTAINS "TCCAccessRequest"'`。记录时间：2026-12-12。
+
+## 快捷键
+
+- **两项按住判定测试只有约 100 ms 的调度余量**：`testSixTenthsSettingHalfSecondReleaseKeepsRecording` 与 `testChangedSettingAppliesToTheNextPress` 在 0.6 秒判定时间下真实等待 500 ms 后断言仍是轻按；并行测试导致主线程唤醒延迟超过 100 ms 时会误判为按住而失败。可选做法：注入时钟，或加大等待与判定时间的差距。影响：开发。位置：`dictumTests/Dictum/VoiceBar/HybridHotkeyTimingTests.swift:109`、`:140`（b9628e2b）。出处：PR #53 第 2 轮审查 Consider 1。证据：无，只有文字描述。记录时间：2026-12-12。
+
+## 剪贴板
+
+- **导入设置备份后「润色结果保留在剪贴板」要重启才生效**：应用运行时导入含 `keepPolishedTextOnClipboard` 的备份（高级设置或 `/v1/settings-backup/import`）只写入偏好，`DictationViewModel` 和通用页开关仍用旧值，直到重启。`preserveClipboard`、声音反馈等旧设置有同样的行为。可选做法：为该键接上偏好变化回调。影响：低。位置：`dictum/Services/SettingsBackupExporter.swift:1034`（7c93acde）。出处：PR #51 第 2 轮审查 Consider 2。证据：无，只有文字描述。记录时间：2026-12-12。
+- **高级设置里的「Preserve clipboard content」说明仍写成控制听写**：旧版高级设置的说明是「听写后恢复剪贴板」，现在这个开关只影响提示词面板、工作流快捷键和最近转写面板，听写由通用页的「润色结果保留在剪贴板」控制。影响：低。位置：`dictum/Views/SettingsView.swift:1293`（7c93acde）。出处：PR #51 第 2 轮审查 Consider 3。证据：无，只有文字描述。记录时间：2026-12-12。
+- **8 项听写集成测试与 350 ms 剪贴板恢复存在竞争**：这些测试仍设 `preserveClipboard = false` 并在听写后读取测试剪贴板，但听写现在按 `keepPolishedTextOnClipboard`（默认关）在 350 ms 后恢复剪贴板；轮询超过 350 ms 时会读到空值而失败。可选做法：在这些测试里打开并在结束时恢复 `keepPolishedTextOnClipboard`，或在粘贴回调里记录文字。影响：开发。位置：`dictumTests/dictumIntegrationTests.swift:9837`、`:10348`、`:10521`、`:10615`、`:10695`、`:11222`、`:11403`、`:11732`（7c93acde）。出处：PR #51 第 2 轮审查 Consider 1。证据：无，只有文字描述。记录时间：2026-12-12。

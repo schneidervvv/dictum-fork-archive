@@ -54,7 +54,7 @@ final class PolishFailureCorrectionTests: DictationSessionTestCase {
         XCTAssertNil(fixture.model.polishFailure)
         let retryInput = try XCTUnwrap(fixture.chain.texts.last)
         XCTAssertTrue(retryInput.contains("Claude Code"), "重试发给模型的是纠正后的文字：\(retryInput)")
-        XCTAssertEqual(NSPasteboard.general.string(forType: .string), "Claude Code is ready. Best, Schneider")
+        XCTAssertEqual(fixture.pasteboard.string(forType: .string), "Claude Code is ready. Best, Schneider")
         fixture.model.dismissActionFeedback()
     }
 
@@ -73,7 +73,7 @@ final class PolishFailureCorrectionTests: DictationSessionTestCase {
         fixture.model.retryPolish()
         try await fixture.wait(upTo: 3) { fixture.model.polishFailure == nil }
 
-        XCTAssertEqual(NSPasteboard.general.string(forType: .string), "Claude Code is ready. Best, Schneider")
+        XCTAssertEqual(fixture.pasteboard.string(forType: .string), "Claude Code is ready. Best, Schneider")
         XCTAssertEqual(correction.usageCount, 1, "同一次听写的重试没有第二次计数")
         XCTAssertEqual(snippet.usageCount, 1, "同一次听写的重试没有第二次计数")
         fixture.model.dismissActionFeedback()

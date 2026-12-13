@@ -69,6 +69,23 @@ final class AppVisibilityTests: XCTestCase {
     }
 }
 
+/// 快捷键页「听写」一行编辑哪个槽：只设了仅按住说话时两个槽都空，按住快捷键仍显示发布时的默认值按住说话。
+final class DictationShortcutSlotTests: XCTestCase {
+    private let fn = UnifiedHotkey(keyCode: 0, modifierFlags: 0, isFn: true)
+
+    func testBothSlotsEmptyUsesHoldToTalk() {
+        XCTAssertEqual(DictationShortcutsSection.primarySlot(hybrid: [], toggle: []), .hybrid)
+    }
+
+    func testShortcutOnlyInToggleSlotKeepsHoldOff() {
+        XCTAssertEqual(DictationShortcutsSection.primarySlot(hybrid: [], toggle: [fn]), .toggle)
+    }
+
+    func testShortcutInHybridSlotUsesHoldToTalk() {
+        XCTAssertEqual(DictationShortcutsSection.primarySlot(hybrid: [fn], toggle: [fn]), .hybrid)
+    }
+}
+
 /// 快捷键页「取消」（C4）和语音条页「说话时显示文字」（C1）改的是正在运行的听写模型。
 @MainActor
 final class SettingsRowSessionTests: DictationSessionTestCase {

@@ -34,12 +34,19 @@ struct ShortcutsPage: View {
     }
 }
 
-private struct DictationShortcutsSection: View {
+struct DictationShortcutsSection: View {
     @ObservedObject private var dictation = DictationViewModel.shared
     @State private var conflict = false
     @AppStorage(UserDefaultsKeys.hotkeyHoldThreshold) private var storedHoldThreshold = HotkeyService.defaultHoldThreshold
 
-    private var primarySlot: HotkeySlotType { dictation.hotkeys(for: .hybrid).isEmpty ? .toggle : .hybrid }
+    /// 两个槽都空时（例如只设了仅按住说话）按发布时的默认值显示：按住说话。
+    static func primarySlot(hybrid: [UnifiedHotkey], toggle: [UnifiedHotkey]) -> HotkeySlotType {
+        hybrid.isEmpty && !toggle.isEmpty ? .toggle : .hybrid
+    }
+
+    private var primarySlot: HotkeySlotType {
+        Self.primarySlot(hybrid: dictation.hotkeys(for: .hybrid), toggle: dictation.hotkeys(for: .toggle))
+    }
     private var hotkeys: [UnifiedHotkey] { dictation.hotkeys(for: primarySlot) }
     private var holdThreshold: Binding<Double> {
         Binding(
@@ -52,30 +59,38 @@ private struct DictationShortcutsSection: View {
     }
 
     var body: some View {
-        GroupedFormSection(title: "Dictate", footer: "Use this shortcut on keyboards without an fn key.") {
+        GroupedFormSection(title: "Dictate") {
             GroupedFormRow {
                 Text("Dictate", tableName: "DictumShell")
                 Spacer()
-                recorder(hotkeys.first, slot: primarySlot)
-            }
-            GroupedFormRow(separated: true) {
-                Text("External keyboard", tableName: "DictumShell")
-                Spacer()
-                ForEach(Array(hotkeys.dropFirst()), id: \.self) { hotkey in
-                    recorder(hotkey, slot: primarySlot)
-                    Button { dictation.removeHotkey(hotkey, for: primarySlot) } label: {
-                        Image(systemName: "xmark")
-                    }.buttonStyle(.borderless)
-                        .accessibilityLabel(Text("Remove", tableName: "DictumShell"))
+                if let primary = hotkeys.first {
+                    recorder(primary, slot: primarySlot)
+                    RemoveShortcutButton { dictation.removeHotkey(primary, for: primarySlot) }
+                } else {
+                    recorder(nil, slot: primarySlot, presentation: .dictum(emptyTitle: "Add shortcut", tableName: "DictumSettings"))
                 }
-                recorder(nil, slot: primarySlot)
+            }
+            if !hotkeys.isEmpty {
+                GroupedFormRow(separated: true) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("External keyboard", tableName: "DictumShell")
+                        Text("Use this shortcut on keyboards without an fn key.", tableName: "DictumShell")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    ForEach(Array(hotkeys.dropFirst()), id: \.self) { hotkey in
+                        recorder(hotkey, slot: primarySlot)
+                        RemoveShortcutButton { dictation.removeHotkey(hotkey, for: primarySlot) }
+                    }
+                    recorder(nil, slot: primarySlot)
+                }
             }
             if conflict {
                 Text("This shortcut is already assigned in dictum.", tableName: "DictumShell")
                     .foregroundStyle(DictumTheme.danger).font(DictumTheme.Typography.secondary)
                     .padding(10)
             }
-            TranslationShortcutRow()
+            ShortcutSlotRow(title: "Translate", slot: .translation, titleTable: "DictumShell")
             CancelShortcutRow()
             GroupedFormRow(separated: true) {
                 Text("When held", tableName: "DictumShell")
@@ -89,6 +104,8 @@ private struct DictationShortcutsSection: View {
                     Text("Push to talk", tableName: "DictumShell").tag(true)
                     Text("Off", tableName: "DictumShell").tag(false)
                 }
+                // 按住方式跟着听写快捷键所在的槽走，没有快捷键时无从切换。
+                .disabled(hotkeys.isEmpty)
             }
             GroupedFormRow(separated: true) {
                 Text("Hold delay", tableName: "DictumShell")
@@ -110,11 +127,12 @@ private struct DictationShortcutsSection: View {
         }
     }
 
-    private func recorder(_ hotkey: UnifiedHotkey?, slot: HotkeySlotType) -> some View {
+    private func recorder(_ hotkey: UnifiedHotkey?, slot: HotkeySlotType,
+                          presentation: HotkeyRecorderView.Presentation = .dictum()) -> some View {
         HotkeyRecorderView(
             label: hotkey.map { HotkeyService.displayName(for: $0) } ?? "",
             title: String(localized: "Add Backup Shortcut", table: "DictumShell"),
-            presentation: .dictum(),
+            presentation: presentation,
             onRecord: { newHotkey in
                 conflict = dictation.isHotkeyAssigned(newHotkey, excluding: slot) != nil
                     || hotkeys.contains(where: { $0 != hotkey && $0.conflicts(with: newHotkey) })
@@ -167,20 +185,18 @@ struct ShortcutSlotRow: View {
     let title: LocalizedStringKey
     let slot: HotkeySlotType
     var separated = true
+    var titleTable = "DictumSettings"
     @ObservedObject private var dictation = DictationViewModel.shared
     @State private var conflict = false
 
     var body: some View {
         let hotkeys = dictation.hotkeys(for: slot)
         GroupedFormRow(separated: separated) {
-            Text(title, tableName: "DictumSettings")
+            Text(title, tableName: titleTable)
             Spacer()
             ForEach(hotkeys, id: \.self) { hotkey in
                 recorder(hotkey, among: hotkeys)
-                Button { dictation.removeHotkey(hotkey, for: slot) } label: {
-                    Image(systemName: "xmark")
-                }.buttonStyle(.borderless)
-                    .accessibilityLabel(Text("Remove", tableName: "DictumShell"))
+                RemoveShortcutButton { dictation.removeHotkey(hotkey, for: slot) }
             }
             recorder(nil, among: hotkeys)
         }
@@ -206,5 +222,15 @@ struct ShortcutSlotRow: View {
             onClear: { if let hotkey { dictation.removeHotkey(hotkey, for: slot) } },
             hotkey: hotkey
         )
+    }
+}
+
+private struct RemoveShortcutButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { Image(systemName: "xmark") }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(Text("Remove", tableName: "DictumShell"))
     }
 }

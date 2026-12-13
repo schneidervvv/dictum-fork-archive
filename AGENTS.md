@@ -28,6 +28,7 @@
 - [TYPELESS RESEARCH](docs/TYPELESS_RESEARCH.md)：Typeless 的功能、教程、定价和 UX 细节调研，附来源。规划功能范围或设计交互时阅读。
 - [DATA FORMATS](docs/research/DATA_FORMATS.md)：词典与历史导入导出格式的官方来源和兼容范围。修改导入、导出或同步文件格式时阅读。
 - [DESIGN](docs/design/DESIGN.md)：V0.1.0 的界面设计规范（颜色、字体、动效、每个页面和语音条每个状态的布局、文案与数据来源），HTML 原型在 `docs/design/prototypes`。实现或审查任何界面前阅读。
+- [SETTINGS MERGE](docs/design/SETTINGS_MERGE.md)：把旧设置窗口并入主窗口的方案：目标侧栏、每页内容、要修的冲突（C1–C8）、不生效的设置和交付顺序。修改任何设置页、旧设置窗口或设置导航前阅读。
 - [RELEASE](docs/RELEASE.md)：用 `scripts/dictum-release.sh` 打出签名的 dictum.app 和 dmg 的前提条件、版本号修改、检查项、安装与回退。修改版本号、打包或修改发布脚本前阅读。
 - [UPSTREAM AGENTS](docs/UPSTREAM_AGENTS.md)：TypeWhisper 上游仓库的 PR 说明和截图要求。准备 PR 时阅读。
 - [KNOWN TEST FAILURES](scripts/known-test-failures.txt)：已确认的测试失败及原因。运行验证或处理新增失败前阅读；只有清单内的失败允许验证命令返回成功。

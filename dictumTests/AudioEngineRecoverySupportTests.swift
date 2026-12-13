@@ -1718,10 +1718,44 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
             defaultInputDeviceController: controller
         )
 
-        XCTAssertTrue(SoundSection.showsFasterBluetoothStart(service))
+        XCTAssertTrue(MicrophoneSection.showsFasterBluetoothStart(service))
 
         controller.defaultInputDevice = builtInDeviceID
-        XCTAssertFalse(SoundSection.showsFasterBluetoothStart(service))
+        XCTAssertFalse(MicrophoneSection.showsFasterBluetoothStart(service))
+    }
+
+    /// 听写页麦克风菜单选「自动」后，录音跟随系统默认输入，不再先用优先列表里的麦克风。
+    func testChoosingAutomaticRecordsFromSystemDefaultInsteadOfPriorityList() throws {
+        let builtInDeviceID = AudioDeviceID(708)
+        let usbDeviceID = AudioDeviceID(709)
+        UserDefaults.standard.set(
+            try JSONEncoder().encode([AudioInputDevicePriorityItem(uid: "usb-input", name: "USB Mic")]),
+            forKey: UserDefaultsKeys.inputDevicePriorityList
+        )
+        let service = AudioDeviceService(
+            initialInputDevices: [
+                AudioInputDevice(deviceID: builtInDeviceID, name: "MacBook Microphone", uid: "BuiltInMicrophoneDevice"),
+                AudioInputDevice(deviceID: usbDeviceID, name: "USB Mic", uid: "usb-input")
+            ],
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(transports: [
+                builtInDeviceID: kAudioDeviceTransportTypeBuiltIn,
+                usbDeviceID: kAudioDeviceTransportTypeUSB
+            ]),
+            clamshellStateProvider: FakeClamshellStateProvider(lidClosed: false),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: builtInDeviceID)
+        )
+        XCTAssertEqual(service.resolvedRecordingInputSelection().deviceUID, "usb-input")
+
+        service.chooseRecordingInput(nil)
+
+        let selection = service.resolvedRecordingInputSelection()
+        XCTAssertNil(selection.deviceUID)
+        XCTAssertFalse(selection.hasExplicitDeviceSelection)
+        XCTAssertEqual(service.activeRecordingInput()?.uid, "BuiltInMicrophoneDevice")
+        XCTAssertNil(service.selectedDeviceUID)
+        XCTAssertEqual(try savedInputDevicePriorityList(), [])
     }
 
     func testResolvedRecordingInputSelectionKeepsBuiltInSystemDefaultOnDefaultRouteWhenLidIsOpen() {

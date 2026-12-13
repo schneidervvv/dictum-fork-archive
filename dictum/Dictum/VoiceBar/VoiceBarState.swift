@@ -33,7 +33,6 @@ enum VoiceBarState: Equatable {
         init?(tab: SettingsTab?) {
             switch tab {
             case nil: return nil
-            case .general?: self = .page(.general)
             case .dictation?, .installedPlugin?: self = .page(.speech)
             case .dictationRecovery?: self = .dictationRecovery
             default: self = .advancedSettings

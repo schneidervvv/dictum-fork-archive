@@ -8,7 +8,7 @@ final class TranslationNoHardCodedLanguageTests: XCTestCase {
         "dictum/Dictum/VoiceBar/VoiceBarLanguages.swift",
         "dictum/Dictum/VoiceBar/VoiceBarLanguagePicker.swift",
         "dictum/Dictum/Pages/General/TranslationLanguagesSection.swift",
-        "dictum/Dictum/Pages/General/TranslationShortcutRow.swift",
+        "dictum/Dictum/Pages/Shortcuts/TranslationShortcutRow.swift",
         "dictum/Dictum/Onboarding/DictumOnboardingView.swift",
         "dictum/Dictum/History/HistoryRecordFilter.swift",
         "dictum/Dictum/History/HistoryRetryController.swift",

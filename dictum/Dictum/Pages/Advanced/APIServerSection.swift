@@ -4,7 +4,7 @@ import SwiftUI
 struct APIServerSection: View {
     @ObservedObject private var server = APIServerViewModel.shared
     @StateObject private var copied = ActionConfirmation(duration: .seconds(2))
-    @State private var cliInstalled = CommandLineTool.isInstalled
+    let cliInstalled: Bool
 
     var body: some View {
         GroupedFormSection(title: "API server", tableName: "DictumSettings") {
@@ -58,7 +58,6 @@ struct APIServerSection: View {
                 }
             }
         }
-        .onAppear { cliInstalled = CommandLineTool.isInstalled }
     }
 
     private var examples: [(title: LocalizedStringKey, command: String)] {
@@ -121,7 +120,7 @@ enum CommandLineTool {
 }
 
 struct CommandLineToolSection: View {
-    @State private var installed = CommandLineTool.isInstalled
+    @Binding var installed: Bool
 
     var body: some View {
         GroupedFormSection(title: "Command line tool", footer: "Uses the API server.", tableName: "DictumSettings") {
@@ -141,7 +140,6 @@ struct CommandLineToolSection: View {
                 .buttonStyle(DictumControlStyle(kind: .smallButton))
             }
         }
-        .onAppear { installed = CommandLineTool.isInstalled }
     }
 }
 

@@ -2,13 +2,15 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct AdvancedPage: View {
+    @State private var cliInstalled = CommandLineTool.isInstalled
+
     var body: some View {
         DictumPageFrame(page: .advanced) {
             ScrollView {
                 VStack(spacing: 22) {
                     DataSection()
-                    APIServerSection()
-                    CommandLineToolSection()
+                    APIServerSection(cliInstalled: cliInstalled)
+                    CommandLineToolSection(installed: $cliInstalled)
                     IntegrationsSection()
                     AboutSection()
                 }
@@ -18,6 +20,7 @@ struct AdvancedPage: View {
             }
             .scrollIndicators(.never)
         }
+        .onAppear { cliInstalled = CommandLineTool.isInstalled }
     }
 }
 

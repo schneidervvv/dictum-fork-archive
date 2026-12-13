@@ -33,6 +33,8 @@
 
 ## 语音条
 
+- **语音条开着时，粘贴上次、撤销、工作流面板等操作的提示不显示**：PR #73 让语音条开着时旧指示器在任何状态下都不出现。「粘贴上次转录」「最近转录」「撤销上次听写」「恢复原文」、独立的工作流面板操作和自动学习纠正，调用 `showNotchFeedback(..., isError: false)` 时没有录音（`recordingStartTime == nil`），语音条按 `.idle` 处理，旧指示器又被隐藏，所以这些确认提示和自动学习后的「撤销」按钮都看不到；听写本身的提示和所有错误提示照常显示。可选做法：语音条增加非错误提示状态，显示 `actionFeedbackMessage` 和操作按钮。影响：中。位置：`dictum/Views/NotchIndicatorPanel.swift:269`、`dictum/Dictum/VoiceBar/VoiceBarState.swift:138`（52a36d9a）。出处：PR #73 第 2 轮审查 Non-blocking 1；Issue #74。证据：无，只有文字描述。记录时间：2026-12-13。
+- **设置页打开语音条时，旧指示器可能不会立即隐藏**：旧指示器面板不直接监听 `dictumVoiceBarEnabled`。语音条关着、可见性为「一直显示」时再打开语音条，旧指示器靠 `IndicatorPreviewSession.stop()` 改变 `isActive` 才隐藏；预览已经结束时（例如先关了旧设置窗口，或通过导入备份修改了开关），旧指示器会留在屏幕上，直到听写状态变化。可选做法：开关语音条时通知 `IndicatorCoordinator` 重新判断。影响：低。位置：`dictum/Dictum/Pages/VoiceBar/VoiceBarPage.swift:48`、`dictum/Services/IndicatorPreviewSession.swift:66`（52a36d9a）。出处：PR #73 第 2 轮审查 Non-blocking 2；Issue #74。证据：无，只有文字描述。记录时间：2026-12-13。
 - **重试后原位替换时语音条短暂显示旧文字的字数**：润色或翻译失败后点「重试」，文字在原位置被替换时，语音条显示 `.inserted`，字数取自 `recentTranscriptionStore` 中重试前的原文（例如 20 字中文重试成 8 个英文词，仍显示「已插入 · 20 字」），约 1.2 秒后消失。`retryPolish()` 没有更新最近转写记录。`FeedbackBannerTimingTests.testRetryOutcomeReplacesThePolishFailureOnTheVoiceBar` 只覆盖未替换（`.copied`）的分支。影响：低。位置：`dictum/ViewModels/DictationViewModel.swift:4986`、`dictum/Dictum/VoiceBar/VoiceBarPanel.swift:158`（8b22ecbc）。出处：PR #57 第 2 轮审查 Consider 1。证据：无，只有文字描述。记录时间：2026-12-12。
 
 ## 设置

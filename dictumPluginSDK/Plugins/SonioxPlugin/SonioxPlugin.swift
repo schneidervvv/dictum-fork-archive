@@ -1,4 +1,3 @@
-import AVFoundation
 import Foundation
 import SwiftUI
 import os
@@ -17,10 +16,7 @@ private enum SonioxDefaultsKey {
     static let apiKey = "api-key"
     static let selectedModel = "selectedModel"
     static let selectedRegion = "selectedRegion"
-    static let selectedVoice = "selectedVoice"
-    static let selectedTTSModel = "selectedTTSModel"
     static let fetchedModels = "fetchedModels"
-    static let fetchedTTSModels = "fetchedTTSModels"
     static let transcriptionContext = "transcriptionContext"
 }
 
@@ -31,7 +27,6 @@ private enum SonioxModelSelection {
 private enum SonioxPluginError: LocalizedError {
     case invalidURL(String)
     case apiError(String)
-    case playbackUnavailable(String)
 
     var errorDescription: String? {
         switch self {
@@ -39,8 +34,6 @@ private enum SonioxPluginError: LocalizedError {
             "Invalid URL: \(url)"
         case .apiError(let message):
             "API error: \(message)"
-        case .playbackUnavailable(let message):
-            "Playback unavailable: \(message)"
         }
     }
 }
@@ -57,43 +50,29 @@ private let sonioxSupportedLanguages = [
     "sw", "ta", "te", "th", "tr", "uk", "ur", "uz", "vi", "zh",
 ]
 
-private let sonioxTTSSupportedLanguages = [
-    "af", "ar", "az", "be", "bg", "bn", "bs", "ca", "cs", "cy",
-    "da", "de", "el", "en", "es", "et", "eu", "fa", "fi", "fr",
-    "gl", "gu", "he", "hi", "hr", "hu", "id", "is", "it", "ja",
-    "kk", "kn", "ko", "lt", "lv", "mk", "ml", "mr", "ms", "nl",
-    "no", "pa", "pl", "pt", "ro", "ru", "sk", "sl", "sq", "sr",
-    "su", "sv", "sw", "ta", "te", "th", "tl", "tr", "uk", "ur",
-    "vi", "zh",
-]
-
 struct SonioxRegion: Sendable, Hashable, Identifiable {
     let id: String
     let displayNameKey: String
     let apiHost: String
     let sttRealtimeHost: String
-    let ttsHost: String
 
     static let unitedStates = SonioxRegion(
         id: "us",
         displayNameKey: "United States",
         apiHost: "api.soniox.com",
-        sttRealtimeHost: "stt-rt.soniox.com",
-        ttsHost: "tts-rt.soniox.com"
+        sttRealtimeHost: "stt-rt.soniox.com"
     )
     static let europeanUnion = SonioxRegion(
         id: "eu",
         displayNameKey: "European Union",
         apiHost: "api.eu.soniox.com",
-        sttRealtimeHost: "stt-rt.eu.soniox.com",
-        ttsHost: "tts-rt.eu.soniox.com"
+        sttRealtimeHost: "stt-rt.eu.soniox.com"
     )
     static let japan = SonioxRegion(
         id: "jp",
         displayNameKey: "Japan",
         apiHost: "api.jp.soniox.com",
-        sttRealtimeHost: "stt-rt.jp.soniox.com",
-        ttsHost: "tts-rt.jp.soniox.com"
+        sttRealtimeHost: "stt-rt.jp.soniox.com"
     )
 
     static let all = [unitedStates, europeanUnion, japan]
@@ -113,10 +92,6 @@ struct SonioxRegion: Sendable, Hashable, Identifiable {
 
     var sttRealtimeWebSocketURL: String {
         "wss://\(sttRealtimeHost)/transcribe-websocket"
-    }
-
-    var ttsURL: String {
-        "https://\(ttsHost)/tts"
     }
 }
 
@@ -153,12 +128,6 @@ struct SonioxFetchedLanguage: Codable, Equatable, Sendable {
     let name: String?
 }
 
-struct SonioxFetchedVoice: Codable, Equatable, Sendable {
-    let id: String
-    let description: String?
-    let gender: String?
-}
-
 struct SonioxFetchedModel: Codable, Equatable, Sendable {
     let id: String
     let aliasedModelId: String?
@@ -172,179 +141,6 @@ struct SonioxFetchedModel: Codable, Equatable, Sendable {
         case name
         case transcriptionMode = "transcription_mode"
         case languages
-    }
-}
-
-struct SonioxFetchedTTSModel: Codable, Equatable, Sendable {
-    let id: String
-    let aliasedModelId: String?
-    let name: String?
-    let languages: [SonioxFetchedLanguage]
-    let voices: [SonioxFetchedVoice]
-
-    enum CodingKeys: String, CodingKey {
-        case id
-        case aliasedModelId = "aliased_model_id"
-        case name
-        case languages
-        case voices
-    }
-}
-
-protocol SonioxTTSAudioPlayback: AnyObject, Sendable {
-    var onDrained: (@Sendable () -> Void)? { get set }
-    func start(sampleRate: Int) throws
-    func appendPCM16(_ data: Data) throws
-    func finishInput()
-    func stop()
-}
-
-final class SonioxTTSPlaybackSession: TTSPlaybackSession, @unchecked Sendable {
-    private struct State {
-        var isActive = true
-        var onFinish: (@Sendable () -> Void)?
-    }
-
-    private let audioPlayback: SonioxTTSAudioPlayback
-    private let state = OSAllocatedUnfairLock(initialState: State())
-
-    init(audioPlayback: SonioxTTSAudioPlayback) {
-        self.audioPlayback = audioPlayback
-        audioPlayback.onDrained = { [weak self] in
-            self?.finish()
-        }
-    }
-
-    var isActive: Bool {
-        state.withLock { $0.isActive }
-    }
-
-    var onFinish: (@Sendable () -> Void)? {
-        get { state.withLock { $0.onFinish } }
-        set {
-            let shouldNotify = state.withLock { state in
-                state.onFinish = newValue
-                return !state.isActive
-            }
-            if shouldNotify {
-                newValue?()
-            }
-        }
-    }
-
-    func stop() {
-        let callback = state.withLock { state -> (@Sendable () -> Void)? in
-            guard state.isActive else { return nil }
-            state.isActive = false
-            return state.onFinish
-        }
-        audioPlayback.stop()
-        callback?()
-    }
-
-    func finish() {
-        let callback = state.withLock { state -> (@Sendable () -> Void)? in
-            guard state.isActive else { return nil }
-            state.isActive = false
-            return state.onFinish
-        }
-        callback?()
-    }
-}
-
-private final class SonioxAVAudioPlayback: SonioxTTSAudioPlayback, @unchecked Sendable {
-    private struct State {
-        var onDrained: (@Sendable () -> Void)?
-        var pendingBuffers = 0
-        var inputFinished = false
-        var stopped = false
-    }
-
-    private let engine = AVAudioEngine()
-    private let player = AVAudioPlayerNode()
-    private let state = OSAllocatedUnfairLock(initialState: State())
-    private var format: AVAudioFormat?
-
-    var onDrained: (@Sendable () -> Void)? {
-        get { state.withLock { $0.onDrained } }
-        set { state.withLock { $0.onDrained = newValue } }
-    }
-
-    func start(sampleRate: Int) throws {
-        guard let format = AVAudioFormat(
-            commonFormat: .pcmFormatFloat32,
-            sampleRate: Double(sampleRate),
-            channels: 1,
-            interleaved: false
-        ) else {
-            throw SonioxPluginError.playbackUnavailable("Could not create audio format")
-        }
-        self.format = format
-
-        engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: format)
-        try engine.start()
-        player.play()
-    }
-
-    func appendPCM16(_ data: Data) throws {
-        guard !state.withLock({ $0.stopped }) else { return }
-        guard let format else {
-            throw SonioxPluginError.playbackUnavailable("Audio playback was not started")
-        }
-        guard data.count.isMultiple(of: MemoryLayout<Int16>.size) else {
-            throw SonioxPluginError.playbackUnavailable("PCM16 audio data must contain whole samples.")
-        }
-
-        let frameCount = data.count / MemoryLayout<Int16>.size
-        guard frameCount > 0,
-              let buffer = AVAudioPCMBuffer(
-                pcmFormat: format,
-                frameCapacity: AVAudioFrameCount(frameCount)
-              ),
-              let channel = buffer.floatChannelData?[0] else {
-            return
-        }
-
-        buffer.frameLength = AVAudioFrameCount(frameCount)
-        data.withUnsafeBytes { rawBuffer in
-            let int16Buffer = rawBuffer.bindMemory(to: Int16.self)
-            for index in 0..<frameCount {
-                channel[index] = Float(Int16(littleEndian: int16Buffer[index])) / Float(Int16.max)
-            }
-        }
-
-        state.withLock { $0.pendingBuffers += 1 }
-        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-            self?.markBufferPlayed()
-        }
-        if !player.isPlaying {
-            player.play()
-        }
-    }
-
-    func finishInput() {
-        let callback = state.withLock { state -> (@Sendable () -> Void)? in
-            state.inputFinished = true
-            return state.pendingBuffers == 0 && !state.stopped ? state.onDrained : nil
-        }
-        callback?()
-    }
-
-    func stop() {
-        state.withLock { $0.stopped = true }
-        player.stop()
-        engine.stop()
-        engine.detach(player)
-    }
-
-    private func markBufferPlayed() {
-        let callback = state.withLock { state -> (@Sendable () -> Void)? in
-            state.pendingBuffers = max(0, state.pendingBuffers - 1)
-            guard state.inputFinished, state.pendingBuffers == 0, !state.stopped else { return nil }
-            return state.onDrained
-        }
-        callback?()
     }
 }
 
@@ -825,61 +621,24 @@ final class SonioxPlugin: NSObject,
     LiveTranscriptionProgressModeProviding,
     DictionaryTermsCapabilityProviding,
     DictionaryTermsBudgetProviding,
-    TTSProviderPlugin,
     PluginAuthRoleStatusProviding,
     @unchecked Sendable {
     static let pluginId = "com.typewhisper.soniox"
     static let pluginName = "Soniox"
     static let defaultAsyncModelId = "stt-async-v5"
     static let defaultRealtimeModelId = "stt-rt-v5"
-    static let defaultTTSModelId = "tts-rt-v1"
-    static let ttsSampleRate = 24_000
-    static let defaultVoiceId = "Maya"
     // Soniox rejects a context object above ~10,000 characters; the custom text shares that
     // allowance with the dictionary terms.
     static let maxContextChars = 10_000
     static let maxTranscriptionContextChars = 6_000
     private static let cleanupLogger = Logger(subsystem: "com.typewhisper.soniox", category: "RESTCleanup")
-    static let fallbackVoices: [PluginVoiceInfo] = [
-        PluginVoiceInfo(id: "Maya", displayName: "Maya"),
-        PluginVoiceInfo(id: "Daniel", displayName: "Daniel"),
-        PluginVoiceInfo(id: "Noah", displayName: "Noah"),
-        PluginVoiceInfo(id: "Nina", displayName: "Nina"),
-        PluginVoiceInfo(id: "Emma", displayName: "Emma"),
-        PluginVoiceInfo(id: "Jack", displayName: "Jack"),
-        PluginVoiceInfo(id: "Adrian", displayName: "Adrian"),
-        PluginVoiceInfo(id: "Claire", displayName: "Claire"),
-        PluginVoiceInfo(id: "Grace", displayName: "Grace"),
-        PluginVoiceInfo(id: "Owen", displayName: "Owen"),
-        PluginVoiceInfo(id: "Mina", displayName: "Mina"),
-        PluginVoiceInfo(id: "Kenji", displayName: "Kenji"),
-        PluginVoiceInfo(id: "Rafael", displayName: "Rafael"),
-        PluginVoiceInfo(id: "Mateo", displayName: "Mateo"),
-        PluginVoiceInfo(id: "Lucia", displayName: "Lucia"),
-        PluginVoiceInfo(id: "Sofia", displayName: "Sofia"),
-        PluginVoiceInfo(id: "Oliver", displayName: "Oliver"),
-        PluginVoiceInfo(id: "Arthur", displayName: "Arthur"),
-        PluginVoiceInfo(id: "Isla", displayName: "Isla"),
-        PluginVoiceInfo(id: "Victoria", displayName: "Victoria"),
-        PluginVoiceInfo(id: "Cooper", displayName: "Cooper"),
-        PluginVoiceInfo(id: "Mason", displayName: "Mason"),
-        PluginVoiceInfo(id: "Ruby", displayName: "Ruby"),
-        PluginVoiceInfo(id: "Elise", displayName: "Elise"),
-        PluginVoiceInfo(id: "Arjun", displayName: "Arjun"),
-        PluginVoiceInfo(id: "Rohan", displayName: "Rohan"),
-        PluginVoiceInfo(id: "Priya", displayName: "Priya"),
-        PluginVoiceInfo(id: "Meera", displayName: "Meera"),
-    ]
 
     fileprivate var host: HostServices?
     fileprivate var _apiKey: String?
     fileprivate var _selectedModelId: String?
     fileprivate var _selectedRegion = SonioxRegion.unitedStates
-    fileprivate var _selectedTTSModelId: String?
-    fileprivate var _selectedVoiceId: String?
     fileprivate var _transcriptionContext: String = ""
     fileprivate var _fetchedModels: [SonioxFetchedModel] = []
-    fileprivate var _fetchedTTSModels: [SonioxFetchedTTSModel] = []
 
     private let logger = Logger(subsystem: "com.typewhisper.soniox", category: "Plugin")
 
@@ -898,20 +657,9 @@ final class SonioxPlugin: NSObject,
             host.userDefault(forKey: SonioxDefaultsKey.selectedRegion) as? String,
             host: host
         )
-        _selectedTTSModelId = Self.resolvedTTSModelId(
-            host.userDefault(forKey: SonioxDefaultsKey.selectedTTSModel) as? String,
-            host: host
-        )
-        _selectedVoiceId = Self.resolvedVoiceId(
-            host.userDefault(forKey: SonioxDefaultsKey.selectedVoice) as? String,
-            host: host
-        )
         _transcriptionContext = host.userDefault(forKey: SonioxDefaultsKey.transcriptionContext) as? String ?? ""
         if let data = host.userDefault(forKey: SonioxDefaultsKey.fetchedModels) as? Data {
             _fetchedModels = (try? JSONDecoder().decode([SonioxFetchedModel].self, from: data)) ?? []
-        }
-        if let data = host.userDefault(forKey: SonioxDefaultsKey.fetchedTTSModels) as? Data {
-            _fetchedTTSModels = (try? JSONDecoder().decode([SonioxFetchedTTSModel].self, from: data)) ?? []
         }
     }
 
@@ -989,7 +737,7 @@ final class SonioxPlugin: NSObject,
 
     func authStatus(for role: PluginAuthRole) -> PluginAuthRoleStatus {
         switch role {
-        case .transcription, .tts:
+        case .transcription:
             return PluginAuthRoleStatus.legacyFallback(
                 isConfigured: isConfigured,
                 unavailableReason: "Soniox API key is required.",
@@ -997,25 +745,6 @@ final class SonioxPlugin: NSObject,
             )
         case .llm:
             return .unavailable(reason: "Soniox does not provide LLM capabilities.")
-        }
-    }
-
-    // MARK: - TTSProviderPlugin
-
-    var availableVoices: [PluginVoiceInfo] {
-        if let model = _fetchedTTSModels.first(where: { $0.id == effectiveTTSModelId }),
-           !model.voices.isEmpty {
-            return model.voices.map { PluginVoiceInfo(id: $0.id, displayName: $0.id) }
-        }
-        return Self.fallbackVoices
-    }
-
-    var ttsModels: [PluginModelInfo] {
-        guard !_fetchedTTSModels.isEmpty else {
-            return [PluginModelInfo(id: Self.defaultTTSModelId, displayName: "TTS v1")]
-        }
-        return _fetchedTTSModels.map { model in
-            PluginModelInfo(id: model.id, displayName: model.name ?? model.id)
         }
     }
 
@@ -1036,70 +765,6 @@ final class SonioxPlugin: NSObject,
             transcriptionMode: "async",
             fallback: Self.defaultAsyncModelId
         )
-    }
-
-    private var effectiveTTSModelId: String {
-        guard _selectedTTSModelId == SonioxModelSelection.automatic else {
-            return _selectedTTSModelId ?? Self.defaultTTSModelId
-        }
-        return Self.preferredTTSModelId(from: _fetchedTTSModels, fallback: Self.defaultTTSModelId)
-    }
-
-    var selectedVoiceId: String? {
-        let voices = availableVoices
-        if let selected = _selectedVoiceId, voices.contains(where: { $0.id == selected }) {
-            return selected
-        }
-        if voices.contains(where: { $0.id == Self.defaultVoiceId }) {
-            return Self.defaultVoiceId
-        }
-        return voices.first?.id ?? Self.defaultVoiceId
-    }
-
-    var settingsSummary: String? {
-        let region = String(localized: String.LocalizationValue(_selectedRegion.displayNameKey), bundle: Bundle(for: SonioxPlugin.self))
-        let voice = availableVoices.first { $0.id == selectedVoiceId }?.displayName ?? selectedVoiceId ?? Self.defaultVoiceId
-        let format = String(localized: "Region: %@; Voice: %@; Soniox", bundle: Bundle(for: SonioxPlugin.self))
-        return String(format: format, region, voice)
-    }
-
-    func selectVoice(_ voiceId: String?) {
-        _selectedVoiceId = Self.resolvedVoiceId(voiceId, host: host)
-        host?.notifyCapabilitiesChanged()
-    }
-
-    func speak(_ request: TTSSpeakRequest) async throws -> any TTSPlaybackSession {
-        guard let apiKey = normalizedAPIKey else {
-            throw PluginTranscriptionError.notConfigured
-        }
-        let text = request.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else {
-            throw SonioxPluginError.apiError("TTS text is empty.")
-        }
-
-        let urlRequest = try Self.makeTTSRequest(
-            apiKey: apiKey,
-            text: text,
-            voiceId: selectedVoiceId ?? Self.defaultVoiceId,
-            language: Self.resolvedTTSLanguage(request.language),
-            modelID: effectiveTTSModelId,
-            regionID: _selectedRegion.id
-        )
-
-        let (data, response) = try await PluginHTTPClient.data(for: urlRequest)
-        try Self.validateHTTPResponse(data: data, response: response)
-
-        let playback = SonioxAVAudioPlayback()
-        do {
-            try playback.start(sampleRate: Self.ttsSampleRate)
-            let session = SonioxTTSPlaybackSession(audioPlayback: playback)
-            try playback.appendPCM16(data)
-            playback.finishInput()
-            return session
-        } catch {
-            playback.stop()
-            throw error
-        }
     }
 
     // MARK: - Transcription (REST Fallback)
@@ -1921,55 +1586,6 @@ final class SonioxPlugin: NSObject,
         return string
     }
 
-    static func makeTTSRequest(
-        apiKey: String,
-        text: String,
-        voiceId: String,
-        language: String?,
-        modelID: String = SonioxPlugin.defaultTTSModelId,
-        regionID: String? = nil
-    ) throws -> URLRequest {
-        let region = SonioxRegion.resolved(regionID, host: nil)
-        guard let url = URL(string: region.ttsURL) else {
-            throw SonioxPluginError.invalidURL(region.ttsURL)
-        }
-
-        let body: [String: Any] = [
-            "model": modelID,
-            "language": Self.resolvedTTSLanguage(language),
-            "voice": voiceId,
-            "audio_format": "pcm_s16le",
-            "text": text,
-            "sample_rate": Self.ttsSampleRate,
-        ]
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 120
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        return request
-    }
-
-    static func validateHTTPResponse(data: Data, response: URLResponse) throws {
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw PluginTranscriptionError.networkError("Invalid response")
-        }
-
-        switch httpResponse.statusCode {
-        case 200, 201:
-            return
-        case 401, 403:
-            throw PluginTranscriptionError.invalidApiKey
-        case 413:
-            throw PluginTranscriptionError.fileTooLarge
-        case 429:
-            throw rateLimitError(from: data)
-        default:
-            throw PluginTranscriptionError.apiError(errorMessage(from: data, response: httpResponse))
-        }
-    }
 
     // MARK: - Model Catalog
 
@@ -1979,18 +1595,9 @@ final class SonioxPlugin: NSObject,
         }
 
         let fetchedSTTModels = await fetchSTTModels(apiKey: key)
-        let fetchedTTSModels = await fetchTTSModels(apiKey: key)
-
-        var didFetch = false
-        if !fetchedSTTModels.isEmpty {
-            setFetchedModels(fetchedSTTModels)
-            didFetch = true
-        }
-        if !fetchedTTSModels.isEmpty {
-            setFetchedTTSModels(fetchedTTSModels)
-            didFetch = true
-        }
-        return didFetch
+        guard !fetchedSTTModels.isEmpty else { return false }
+        setFetchedModels(fetchedSTTModels)
+        return true
     }
 
     fileprivate func fetchSTTModels(apiKey: String) async -> [SonioxFetchedModel] {
@@ -2005,30 +1612,10 @@ final class SonioxPlugin: NSObject,
         }
     }
 
-    fileprivate func fetchTTSModels(apiKey: String) async -> [SonioxFetchedTTSModel] {
-        do {
-            let request = try Self.makeTTSModelsRequest(apiKey: apiKey, regionID: _selectedRegion.id)
-            let (data, response) = try await PluginHTTPClient.data(for: request)
-            guard let httpResponse = response as? HTTPURLResponse,
-                  httpResponse.statusCode == 200 else { return [] }
-            return try Self.parseTTSModelsResponse(data)
-        } catch {
-            return []
-        }
-    }
-
     fileprivate func setFetchedModels(_ models: [SonioxFetchedModel]) {
         _fetchedModels = Self.sortedModels(models)
         if let data = try? JSONEncoder().encode(_fetchedModels) {
             host?.setUserDefault(data, forKey: SonioxDefaultsKey.fetchedModels)
-        }
-        host?.notifyCapabilitiesChanged()
-    }
-
-    fileprivate func setFetchedTTSModels(_ models: [SonioxFetchedTTSModel]) {
-        _fetchedTTSModels = models.sorted { Self.compareModelIDs($0.id, $1.id) }
-        if let data = try? JSONEncoder().encode(_fetchedTTSModels) {
-            host?.setUserDefault(data, forKey: SonioxDefaultsKey.fetchedTTSModels)
         }
         host?.notifyCapabilitiesChanged()
     }
@@ -2044,30 +1631,11 @@ final class SonioxPlugin: NSObject,
         return request
     }
 
-    static func makeTTSModelsRequest(apiKey: String, regionID: String? = nil) throws -> URLRequest {
-        let region = SonioxRegion.resolved(regionID, host: nil)
-        guard let url = URL(string: "\(region.apiBaseURL)/v1/tts-models") else {
-            throw SonioxPluginError.invalidURL("\(region.apiBaseURL)/v1/tts-models")
-        }
-        var request = URLRequest(url: url)
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        request.timeoutInterval = 10
-        return request
-    }
-
     static func parseSTTModelsResponse(_ data: Data) throws -> [SonioxFetchedModel] {
         struct ModelsResponse: Decodable {
             let models: [SonioxFetchedModel]
         }
         return sortedModels(try JSONDecoder().decode(ModelsResponse.self, from: data).models)
-    }
-
-    static func parseTTSModelsResponse(_ data: Data) throws -> [SonioxFetchedTTSModel] {
-        struct ModelsResponse: Decodable {
-            let models: [SonioxFetchedTTSModel]
-        }
-        return try JSONDecoder().decode(ModelsResponse.self, from: data).models
-            .sorted { compareModelIDs($0.id, $1.id) }
     }
 
     private static func contextPayload(prompt: String?, contextText: String?) -> [String: Any]? {
@@ -2123,36 +1691,6 @@ final class SonioxPlugin: NSObject,
         return modelId
     }
 
-    private static func resolvedTTSModelId(_ storedModelId: String?, host: HostServices?) -> String {
-        let trimmedModelId = storedModelId?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let modelId: String
-        switch trimmedModelId {
-        case nil, "", Self.defaultTTSModelId:
-            modelId = SonioxModelSelection.automatic
-        case let value?:
-            modelId = value
-        }
-
-        if modelId != storedModelId {
-            host?.setUserDefault(modelId, forKey: SonioxDefaultsKey.selectedTTSModel)
-        }
-
-        return modelId
-    }
-
-    private static func resolvedVoiceId(_ storedVoiceId: String?, host: HostServices?) -> String {
-        let trimmedVoiceId = storedVoiceId?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let supportedIds = Set(fallbackVoices.map(\.id))
-        let voiceId = trimmedVoiceId.flatMap { supportedIds.contains($0) ? $0 : nil }
-            ?? Self.defaultVoiceId
-
-        if voiceId != storedVoiceId {
-            host?.setUserDefault(voiceId, forKey: SonioxDefaultsKey.selectedVoice)
-        }
-
-        return voiceId
-    }
-
     private static func realtimeModels(from models: [SonioxFetchedModel]) -> [SonioxFetchedModel] {
         sortedModels(models.filter { $0.transcriptionMode == "real_time" })
     }
@@ -2183,13 +1721,6 @@ final class SonioxPlugin: NSObject,
         let scoped = transcriptionMode == "async" ? asyncModels(from: models) : realtimeModels(from: models)
         return preferredModelId(
             from: scoped.map { (id: $0.id, aliasedModelId: $0.aliasedModelId) },
-            fallback: fallback
-        )
-    }
-
-    private static func preferredTTSModelId(from models: [SonioxFetchedTTSModel], fallback: String) -> String {
-        preferredModelId(
-            from: models.map { (id: $0.id, aliasedModelId: $0.aliasedModelId) },
             fallback: fallback
         )
     }
@@ -2228,19 +1759,6 @@ final class SonioxPlugin: NSObject,
     private static func versionNumbers(in id: String) -> [Int] {
         id.split(whereSeparator: { !$0.isNumber })
             .compactMap { Int($0) }
-    }
-
-    private static func resolvedTTSLanguage(_ language: String?) -> String {
-        let supported = Set(sonioxTTSSupportedLanguages)
-        let trimmed = language?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let trimmed, supported.contains(trimmed) {
-            return trimmed
-        }
-        if let prefix = trimmed?.split(separator: "-").first.map(String.init),
-           supported.contains(prefix) {
-            return prefix
-        }
-        return "en"
     }
 
     private func pollUntilCompleted(
@@ -2425,19 +1943,11 @@ final class SonioxPlugin: NSObject,
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    private static func rateLimitError(from data: Data) -> PluginTranscriptionError {
+    static func rateLimitError(from data: Data) -> PluginTranscriptionError {
         guard let message = providerErrorMessage(from: data) else {
             return .rateLimited
         }
         return .apiError(message)
-    }
-
-    private static func errorMessage(from data: Data, response: HTTPURLResponse) -> String {
-        if let message = providerErrorMessage(from: data) {
-            return "HTTP \(response.statusCode): \(message)"
-        }
-        let body = PluginHTTPErrorBodyFormatter.summary(from: data, response: response)
-        return "HTTP \(response.statusCode): \(body)"
     }
 
     // MARK: - Settings View
@@ -2474,19 +1984,11 @@ final class SonioxPlugin: NSObject,
 
     fileprivate var selectedRegionIdForSettings: String { _selectedRegion.id }
     fileprivate var selectedModelIdForSettings: String { _selectedModelId ?? SonioxModelSelection.automatic }
-    fileprivate var selectedTTSModelIdForSettings: String { _selectedTTSModelId ?? SonioxModelSelection.automatic }
-    fileprivate var selectedVoiceIdForSettings: String { selectedVoiceId ?? Self.defaultVoiceId }
 
     func selectRegion(_ regionId: String) {
         let region = SonioxRegion.resolved(regionId, host: nil)
         _selectedRegion = region
         host?.setUserDefault(region.id, forKey: SonioxDefaultsKey.selectedRegion)
-        host?.notifyCapabilitiesChanged()
-    }
-
-    fileprivate func selectTTSModel(_ modelId: String) {
-        _selectedTTSModelId = Self.resolvedTTSModelId(modelId, host: host)
-        host?.setUserDefault(_selectedTTSModelId, forKey: SonioxDefaultsKey.selectedTTSModel)
         host?.notifyCapabilitiesChanged()
     }
 }
@@ -2501,9 +2003,7 @@ private struct SonioxSettingsView: View {
     @State private var showApiKey = false
     @State private var originalApiKeyInput = ""
     @State private var selectedModel: String = ""
-    @State private var selectedTTSModel: String = ""
     @State private var selectedRegion: String = ""
-    @State private var selectedVoice: String = ""
     @State private var transcriptionContext: String = ""
     @State private var isRefreshingModels = false
     private let bundle = Bundle(for: SonioxPlugin.self)
@@ -2678,36 +2178,6 @@ private struct SonioxSettingsView: View {
                         }
                     }
                 }
-
-                Divider()
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Text-to-Speech Model", bundle: bundle)
-                        .font(.headline)
-
-                    Picker(String(localized: "Text-to-Speech Model", bundle: bundle), selection: $selectedTTSModel) {
-                        Text("Automatic (Latest)", bundle: bundle).tag(SonioxModelSelection.automatic)
-                        ForEach(plugin.ttsModels, id: \.id) { model in
-                            Text(model.displayName).tag(model.id)
-                        }
-                    }
-                    .onChange(of: selectedTTSModel) {
-                        plugin.selectTTSModel(selectedTTSModel)
-                        selectedVoice = plugin.selectedVoiceIdForSettings
-                    }
-
-                    Text("Text-to-Speech Voice", bundle: bundle)
-                        .font(.headline)
-
-                    Picker(String(localized: "Text-to-Speech Voice", bundle: bundle), selection: $selectedVoice) {
-                        ForEach(plugin.availableVoices, id: \.id) { voice in
-                            Text(voice.displayName).tag(voice.id)
-                        }
-                    }
-                    .onChange(of: selectedVoice) {
-                        plugin.selectVoice(selectedVoice)
-                    }
-                }
             }
 
             Text("API keys are stored in a private file on this Mac", bundle: bundle)
@@ -2721,9 +2191,7 @@ private struct SonioxSettingsView: View {
                 originalApiKeyInput = key
             }
             selectedModel = plugin.selectedModelIdForSettings
-            selectedTTSModel = plugin.selectedTTSModelIdForSettings
             selectedRegion = plugin.selectedRegionIdForSettings
-            selectedVoice = plugin.selectedVoiceIdForSettings
             transcriptionContext = plugin.transcriptionContext
         }
     }
@@ -2781,8 +2249,6 @@ private struct SonioxSettingsView: View {
             await MainActor.run {
                 isRefreshingModels = false
                 selectedModel = plugin.selectedModelIdForSettings
-                selectedTTSModel = plugin.selectedTTSModelIdForSettings
-                selectedVoice = plugin.selectedVoiceIdForSettings
             }
         }
     }

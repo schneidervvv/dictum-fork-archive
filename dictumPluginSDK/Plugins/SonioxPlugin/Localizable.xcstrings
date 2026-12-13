@@ -419,28 +419,6 @@
         }
       }
     },
-    "Region: %@; Voice: %@; Soniox": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Region: %@; Stimme: %@; Soniox"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "リージョン: %@; 音声: %@; Soniox"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "区域：%@；声音：%@；Soniox"
-          }
-        }
-      }
-    },
     "Remove": {
       "localizations": {
         "de": {
@@ -481,50 +459,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存"
-          }
-        }
-      }
-    },
-    "Text-to-Speech Voice": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text-to-Speech-Stimme"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text-to-Speech音声"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "语音合成声音"
-          }
-        }
-      }
-    },
-    "Text-to-Speech Model": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text-to-Speech-Modell"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text-to-Speechモデル"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "语音合成模型"
           }
         }
       }

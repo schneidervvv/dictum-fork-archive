@@ -9,7 +9,7 @@ struct AppSection: View {
     @State private var needsRestart = false
 
     private var languageLabel: String {
-        ["zh-Hans": "简体中文", "en": "English"][language]
+        ["zh-Hans": "简体中文", "en": "English", "de": "Deutsch", "ja": "日本語"][language]
             ?? String(localized: "System", table: "DictumShell")
     }
 
@@ -41,6 +41,9 @@ struct AppSection: View {
                     Text("System", tableName: "DictumShell").tag("system")
                     Text(verbatim: "简体中文").tag("zh-Hans")
                     Text(verbatim: "English").tag("en")
+                    // dictum 自己的界面没有德文和日文，选了也只翻译旧界面；按 SETTINGS_MERGE 规则 4 保留，由负责人以后决定。
+                    Text(verbatim: "Deutsch").tag("de")
+                    Text(verbatim: "日本語").tag("ja")
                 }
             }
             GroupedFormRow(separated: true) {

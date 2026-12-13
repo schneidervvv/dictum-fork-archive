@@ -79,7 +79,6 @@ struct AIModelsPage: View {
         VStack(alignment: .leading, spacing: 12) {
             List {
                 ForEach(Array(processing.fallbackPriorityList.enumerated()), id: \.element.id) { index, item in
-                    Button { selection = item.id } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "line.3.horizontal").font(.system(size: 10)).foregroundStyle(.tertiary)
                             .opacity(hoveredProvider == item.id ? 1 : 0)
@@ -95,7 +94,9 @@ struct AIModelsPage: View {
                                         processing.isProviderReady(item.providerId) ? DictumTheme.success : DictumTheme.warning)
                             .frame(width: 7, height: 7)
                     }.padding(.vertical, 6).padding(.horizontal, 4).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+                        .onTapGesture { selection = item.id }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(selected?.id == item.id ? [.isButton, .isSelected] : .isButton)
                         .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
                         .listRowSeparator(.hidden)
                         .listRowBackground(RoundedRectangle(cornerRadius: 9).fill(selected?.id == item.id ? DictumTheme.accentSoft : .clear))

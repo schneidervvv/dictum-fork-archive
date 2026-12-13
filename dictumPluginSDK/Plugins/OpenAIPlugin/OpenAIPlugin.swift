@@ -1,5 +1,4 @@
 import AppKit
-import AVFoundation
 import CryptoKit
 import Foundation
 import Network
@@ -58,7 +57,6 @@ enum OpenAIPluginError: LocalizedError {
     case invalidURL(String)
     case invalidResponse
     case apiError(String)
-    case playbackUnavailable(String)
 
     var errorDescription: String? {
         switch self {
@@ -68,8 +66,6 @@ enum OpenAIPluginError: LocalizedError {
             "Invalid API response."
         case .apiError(let message):
             "API error: \(message)"
-        case .playbackUnavailable(let message):
-            "Playback unavailable: \(message)"
         }
     }
 }
@@ -1558,200 +1554,6 @@ final class OpenAIRealtimeTranscriptionSession: LiveTranscriptionSession, @unche
     }
 }
 
-// MARK: - TTS
-
-enum OpenAITTSConfiguration {
-    static let modelId = "gpt-4o-mini-tts"
-    static let defaultVoiceId = "marin"
-    static let sampleRate = 24_000
-
-    static let availableVoices: [PluginVoiceInfo] = [
-        PluginVoiceInfo(id: "alloy", displayName: "Alloy"),
-        PluginVoiceInfo(id: "ash", displayName: "Ash"),
-        PluginVoiceInfo(id: "ballad", displayName: "Ballad"),
-        PluginVoiceInfo(id: "coral", displayName: "Coral"),
-        PluginVoiceInfo(id: "echo", displayName: "Echo"),
-        PluginVoiceInfo(id: "fable", displayName: "Fable"),
-        PluginVoiceInfo(id: "nova", displayName: "Nova"),
-        PluginVoiceInfo(id: "onyx", displayName: "Onyx"),
-        PluginVoiceInfo(id: "sage", displayName: "Sage"),
-        PluginVoiceInfo(id: "shimmer", displayName: "Shimmer"),
-        PluginVoiceInfo(id: "verse", displayName: "Verse"),
-        PluginVoiceInfo(id: "marin", displayName: "Marin"),
-        PluginVoiceInfo(id: "cedar", displayName: "Cedar"),
-    ]
-
-    static func requestBody(text: String, voice: String?, instructions: String?) -> [String: Any] {
-        let selectedVoice = voice?.isEmpty == false ? (voice ?? defaultVoiceId) : defaultVoiceId
-        var body: [String: Any] = [
-            "model": modelId,
-            "input": text,
-            "voice": selectedVoice,
-            "response_format": "pcm",
-        ]
-
-        if let instructions = instructions?.trimmingCharacters(in: .whitespacesAndNewlines), !instructions.isEmpty {
-            body["instructions"] = instructions
-        }
-
-        return body
-    }
-}
-
-protocol OpenAITTSAudioPlayback: AnyObject, Sendable {
-    var onDrained: (@Sendable () -> Void)? { get set }
-    func start(sampleRate: Int) throws
-    func appendPCM16(_ data: Data) throws
-    func finishInput()
-    func stop()
-}
-
-final class OpenAITTSPlaybackSession: TTSPlaybackSession, @unchecked Sendable {
-    private struct State {
-        var isActive = true
-        var onFinish: (@Sendable () -> Void)?
-        var task: Task<Void, Never>?
-    }
-
-    private let audioPlayback: OpenAITTSAudioPlayback
-    private let state = OSAllocatedUnfairLock(initialState: State())
-
-    init(task: Task<Void, Never>?, audioPlayback: OpenAITTSAudioPlayback) {
-        self.audioPlayback = audioPlayback
-        state.withLock { $0.task = task }
-        audioPlayback.onDrained = { [weak self] in
-            self?.finish()
-        }
-    }
-
-    var isActive: Bool {
-        state.withLock { $0.isActive }
-    }
-
-    var onFinish: (@Sendable () -> Void)? {
-        get { state.withLock { $0.onFinish } }
-        set {
-            let shouldNotify = state.withLock { state in
-                state.onFinish = newValue
-                return !state.isActive
-            }
-            if shouldNotify {
-                newValue?()
-            }
-        }
-    }
-
-    func attachTask(_ task: Task<Void, Never>) {
-        state.withLock { $0.task = task }
-    }
-
-    func stop() {
-        let result = state.withLock { state -> ((@Sendable () -> Void)?, Task<Void, Never>?, Bool) in
-            guard state.isActive else { return (nil, nil, false) }
-            state.isActive = false
-            return (state.onFinish, state.task, true)
-        }
-        guard result.2 else { return }
-        result.1?.cancel()
-        audioPlayback.stop()
-        result.0?()
-    }
-
-    func finish() {
-        let callback = state.withLock { state -> (@Sendable () -> Void)? in
-            guard state.isActive else { return nil }
-            state.isActive = false
-            return state.onFinish
-        }
-        callback?()
-    }
-}
-
-private final class OpenAIAVAudioPlayback: OpenAITTSAudioPlayback, @unchecked Sendable {
-    private struct State {
-        var onDrained: (@Sendable () -> Void)?
-        var pendingBuffers = 0
-        var inputFinished = false
-        var stopped = false
-    }
-
-    private let engine = AVAudioEngine()
-    private let player = AVAudioPlayerNode()
-    private let state = OSAllocatedUnfairLock(initialState: State())
-    private var format: AVAudioFormat?
-
-    var onDrained: (@Sendable () -> Void)? {
-        get { state.withLock { $0.onDrained } }
-        set { state.withLock { $0.onDrained = newValue } }
-    }
-
-    func start(sampleRate: Int) throws {
-        guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(sampleRate), channels: 1, interleaved: false) else {
-            throw OpenAIPluginError.playbackUnavailable("Could not create audio format")
-        }
-        self.format = format
-
-        engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: format)
-        try engine.start()
-        player.play()
-    }
-
-    func appendPCM16(_ data: Data) throws {
-        guard !state.withLock({ $0.stopped }) else { return }
-        guard let format else {
-            throw OpenAIPluginError.playbackUnavailable("Audio playback was not started")
-        }
-
-        let frameCount = data.count / MemoryLayout<Int16>.size
-        guard frameCount > 0,
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frameCount)),
-              let channel = buffer.floatChannelData?[0] else {
-            return
-        }
-
-        buffer.frameLength = AVAudioFrameCount(frameCount)
-        data.withUnsafeBytes { rawBuffer in
-            let int16Buffer = rawBuffer.bindMemory(to: Int16.self)
-            for index in 0..<frameCount {
-                channel[index] = Float(Int16(littleEndian: int16Buffer[index])) / Float(Int16.max)
-            }
-        }
-
-        state.withLock { $0.pendingBuffers += 1 }
-        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-            self?.markBufferPlayed()
-        }
-        if !player.isPlaying {
-            player.play()
-        }
-    }
-
-    func finishInput() {
-        let callback = state.withLock { state -> (@Sendable () -> Void)? in
-            state.inputFinished = true
-            return state.pendingBuffers == 0 && !state.stopped ? state.onDrained : nil
-        }
-        callback?()
-    }
-
-    func stop() {
-        state.withLock { $0.stopped = true }
-        player.stop()
-        engine.stop()
-        engine.detach(player)
-    }
-
-    private func markBufferPlayed() {
-        let callback = state.withLock { state -> (@Sendable () -> Void)? in
-            state.pendingBuffers = max(0, state.pendingBuffers - 1)
-            guard state.inputFinished, state.pendingBuffers == 0, !state.stopped else { return nil }
-            return state.onDrained
-        }
-        callback?()
-    }
-}
-
 // MARK: - Plugin Entry Point
 
 @objc(OpenAIPlugin)
@@ -1760,7 +1562,6 @@ final class OpenAIPlugin: NSObject,
     LiveLanguageHintDictionaryTermHintTranscriptionCapablePlugin,
     DictionaryTermsCapabilityProviding,
     LLMProviderPlugin,
-    TTSProviderPlugin,
     PluginAuthRoleStatusProviding,
     @unchecked Sendable
 {
@@ -1773,8 +1574,6 @@ final class OpenAIPlugin: NSObject,
     fileprivate var _selectedLLMModelId: String?
     fileprivate var _fetchedLLMModels: [OpenAIFetchedModel] = []
     fileprivate var _fetchedChatGPTModels: [OpenAIChatGPTModel] = []
-    fileprivate var _selectedVoiceId: String?
-    fileprivate var _ttsInstructions: String = ""
     fileprivate var _transcriptionContext: String = ""
     fileprivate var _liveTranscriptionDelay: OpenAILiveTranscriptionDelay = .low
     fileprivate var _authMode: OpenAIAuthMode = .apiKey
@@ -1800,7 +1599,6 @@ final class OpenAIPlugin: NSObject,
     private static let chatGPTLoginCredentialLabel = "ChatGPT Login"
     private static let apiKeyOrChatGPTCredentialLabel = "OpenAI API key or ChatGPT Login"
     private static let transcriptionRequiresAPIKeyReason = "ChatGPT Login only enables prompt processing. OpenAI transcription requires an OpenAI API key."
-    private static let ttsRequiresAPIKeyReason = "ChatGPT Login only enables prompt processing. OpenAI text-to-speech requires an OpenAI API key."
     private static let llmRequiresCredentialsReason = "OpenAI prompt processing requires an OpenAI API key or ChatGPT Login."
 
     private static let storageKeys = (
@@ -1812,8 +1610,6 @@ final class OpenAIPlugin: NSObject,
         reasoningEffort: "reasoningEffort",
         selectedModel: "selectedModel",
         selectedLLMModel: "selectedLLMModel",
-        selectedVoice: "selectedVoice",
-        ttsInstructions: "ttsInstructions",
         transcriptionContext: "transcriptionContext",
         liveTranscriptionDelay: "liveTranscriptionDelay",
         llmTemperatureMode: "llmTemperatureMode",
@@ -1892,9 +1688,6 @@ final class OpenAIPlugin: NSObject,
             ?? transcriptionModels.first?.id
         _selectedLLMModelId = host.userDefault(forKey: Self.storageKeys.selectedLLMModel) as? String
             ?? supportedModels.first?.id
-        _selectedVoiceId = host.userDefault(forKey: Self.storageKeys.selectedVoice) as? String
-            ?? OpenAITTSConfiguration.defaultVoiceId
-        _ttsInstructions = host.userDefault(forKey: Self.storageKeys.ttsInstructions) as? String ?? ""
         _transcriptionContext = host.userDefault(forKey: Self.storageKeys.transcriptionContext) as? String ?? ""
         if let rawDelay = host.userDefault(forKey: Self.storageKeys.liveTranscriptionDelay) as? String,
            let delay = OpenAILiveTranscriptionDelay(rawValue: rawDelay) {
@@ -1938,17 +1731,6 @@ final class OpenAIPlugin: NSObject,
                     requiredCredentialLabel: _authMode == .chatGPT
                         ? Self.chatGPTLoginCredentialLabel
                         : Self.apiKeyOrChatGPTCredentialLabel
-                )
-            }
-            return .available
-
-        case .tts:
-            guard normalizedAPIKey != nil else {
-                return .unavailable(
-                    reason: _authMode == .chatGPT
-                        ? Self.ttsRequiresAPIKeyReason
-                        : "OpenAI text-to-speech requires an OpenAI API key.",
-                    requiredCredentialLabel: Self.openAIAPIKeyCredentialLabel
                 )
             }
             return .available
@@ -2460,73 +2242,6 @@ final class OpenAIPlugin: NSObject,
         host?.setUserDefault(clamped, forKey: Self.storageKeys.llmTemperatureValue)
     }
 
-    // MARK: - TTSProviderPlugin
-
-    var availableVoices: [PluginVoiceInfo] {
-        OpenAITTSConfiguration.availableVoices
-    }
-
-    var selectedVoiceId: String? {
-        _selectedVoiceId ?? OpenAITTSConfiguration.defaultVoiceId
-    }
-
-    var settingsSummary: String? {
-        let voice = availableVoices.first { $0.id == selectedVoiceId }?.displayName
-            ?? selectedVoiceId
-            ?? "Marin"
-        return "Voice: \(voice); OpenAI"
-    }
-
-    func selectVoice(_ voiceId: String?) {
-        _selectedVoiceId = voiceId ?? OpenAITTSConfiguration.defaultVoiceId
-        host?.setUserDefault(_selectedVoiceId, forKey: Self.storageKeys.selectedVoice)
-        host?.notifyCapabilitiesChanged()
-    }
-
-    func speak(_ request: TTSSpeakRequest) async throws -> any TTSPlaybackSession {
-        guard let apiKey = normalizedAPIKey else {
-            throw PluginTranscriptionError.notConfigured
-        }
-
-        let text = request.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else {
-            throw OpenAIPluginError.apiError("TTS text is empty.")
-        }
-
-        let urlRequest = try Self.makeTTSRequest(
-            apiKey: apiKey,
-            text: text,
-            voice: selectedVoiceId,
-            instructions: _ttsInstructions
-        )
-        let playback = OpenAIAVAudioPlayback()
-        try playback.start(sampleRate: OpenAITTSConfiguration.sampleRate)
-
-        do {
-            let (data, response) = try await PluginHTTPClient.data(for: urlRequest)
-            guard let httpResponse = response as? HTTPURLResponse else {
-                throw PluginTranscriptionError.networkError("Invalid response")
-            }
-
-            switch httpResponse.statusCode {
-            case 200:
-                let session = OpenAITTSPlaybackSession(task: nil, audioPlayback: playback)
-                try playback.appendPCM16(data)
-                playback.finishInput()
-                return session
-            case 401:
-                throw PluginTranscriptionError.invalidApiKey
-            case 429:
-                throw PluginTranscriptionError.rateLimitOrQuota(from: data)
-            default:
-                throw PluginTranscriptionError.apiError(Self.errorMessage(from: data, statusCode: httpResponse.statusCode))
-            }
-        } catch {
-            playback.stop()
-            throw error
-        }
-    }
-
     // MARK: - Settings View
 
     var settingsView: AnyView? {
@@ -2743,13 +2458,6 @@ final class OpenAIPlugin: NSObject,
             ?? "1.3.5"
     }
 
-    fileprivate var ttsInstructions: String { _ttsInstructions }
-
-    fileprivate func setTTSInstructions(_ instructions: String) {
-        _ttsInstructions = instructions
-        host?.setUserDefault(instructions, forKey: Self.storageKeys.ttsInstructions)
-    }
-
     var transcriptionContext: String { _transcriptionContext }
 
     func setTranscriptionContext(_ context: String) {
@@ -2801,31 +2509,6 @@ final class OpenAIPlugin: NSObject,
             offset = end
         }
         return try await session.finish()
-    }
-
-    private static func makeTTSRequest(
-        apiKey: String,
-        text: String,
-        voice: String?,
-        instructions: String?
-    ) throws -> URLRequest {
-        guard let url = URL(string: "https://api.openai.com/v1/audio/speech") else {
-            throw OpenAIPluginError.invalidURL("https://api.openai.com/v1/audio/speech")
-        }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 120
-        request.httpBody = try JSONSerialization.data(
-            withJSONObject: OpenAITTSConfiguration.requestBody(
-                text: text,
-                voice: voice,
-                instructions: instructions
-            )
-        )
-        return request
     }
 
     private static func errorMessage(from data: Data, statusCode: Int) -> String {
@@ -3384,8 +3067,6 @@ private struct OpenAISettingsView: View {
     @State private var showApiKey = false
     @State private var selectedModel: String = ""
     @State private var selectedLLMModel: String = ""
-    @State private var selectedVoiceId: String = ""
-    @State private var ttsInstructions: String = ""
     @State private var transcriptionContext: String = ""
     @State private var liveTranscriptionDelay: OpenAILiveTranscriptionDelay = .low
     @State private var selectedReasoningEffort: OpenAIReasoningEffort = .medium
@@ -3499,9 +3180,6 @@ private struct OpenAISettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-
-                Divider()
-                ttsSection
             }
 
             if plugin.isAvailable {
@@ -3517,8 +3195,6 @@ private struct OpenAISettingsView: View {
             }
             selectedModel = plugin.selectedModelId ?? plugin.transcriptionModels.first?.id ?? ""
             selectedLLMModel = plugin.selectedLLMModelId ?? plugin.supportedModels.first?.id ?? ""
-            selectedVoiceId = plugin.selectedVoiceId ?? OpenAITTSConfiguration.defaultVoiceId
-            ttsInstructions = plugin.ttsInstructions
             transcriptionContext = plugin.transcriptionContext
             liveTranscriptionDelay = plugin.liveTranscriptionDelay
             syncReasoningEffortWithSelectedModel()
@@ -3615,7 +3291,7 @@ private struct OpenAISettingsView: View {
             Text("ChatGPT Login", bundle: bundle)
                 .font(.headline)
 
-            Text("Use your existing ChatGPT Plus/Pro or Codex login for prompt processing. Transcription and text-to-speech still require an API key.", bundle: bundle)
+            Text("Use your existing ChatGPT Plus/Pro or Codex login for prompt processing. Transcription still requires an API key.", bundle: bundle)
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
@@ -3682,30 +3358,6 @@ private struct OpenAISettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.red)
             }
-        }
-    }
-
-    private var ttsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Text-to-Speech Voice", bundle: bundle)
-                .font(.headline)
-
-            Picker(String(localized: "Text-to-Speech Voice", bundle: bundle), selection: $selectedVoiceId) {
-                ForEach(plugin.availableVoices, id: \.id) { voice in
-                    Text(voice.displayName).tag(voice.id)
-                }
-            }
-            .labelsHidden()
-            .onChange(of: selectedVoiceId) {
-                plugin.selectVoice(selectedVoiceId)
-            }
-
-            TextField(String(localized: "Voice instructions", bundle: bundle), text: $ttsInstructions)
-                .textFieldStyle(.roundedBorder)
-                .onChange(of: ttsInstructions) {
-                    plugin.setTTSInstructions(ttsInstructions)
-                }
-                .accessibilityLabel(Text("Voice instructions", bundle: bundle))
         }
     }
 

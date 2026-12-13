@@ -58,13 +58,12 @@ final class OpenAIPluginTests: XCTestCase {
         XCTAssertTrue(OpenAIAPIKeyField.showsRemove(storedKey: "sk-new", input: "sk-new", validationResult: true))
     }
 
-    func testOpenAIPluginAdvertisesLiveSTTAndTTSProtocols() {
+    func testOpenAIPluginAdvertisesLiveSTTProtocols() {
         let plugin: Any = OpenAIPlugin()
 
         XCTAssertTrue(plugin is any LiveTranscriptionCapablePlugin)
         XCTAssertTrue(plugin is any LanguageHintDictionaryTermHintTranscriptionEnginePlugin)
         XCTAssertTrue(plugin is any LiveLanguageHintDictionaryTermHintTranscriptionCapablePlugin)
-        XCTAssertTrue(plugin is any TTSProviderPlugin)
     }
 
     func testOpenAINewInstallDefaultsToGPTTranscribeAndKeepsLegacyModels() throws {
@@ -158,20 +157,15 @@ final class OpenAIPluginTests: XCTestCase {
             transcriptionStatus.unavailableReason,
             "ChatGPT Login only enables prompt processing. OpenAI transcription requires an OpenAI API key."
         )
-
-        let ttsStatus = plugin.authStatus(for: .tts)
-        XCTAssertFalse(ttsStatus.isAvailable)
-        XCTAssertEqual(ttsStatus.requiredCredentialLabel, "OpenAI API key")
     }
 
-    func testOpenAIAPIKeyMakesLLMTranscriptionAndTTSAuthRolesAvailable() throws {
+    func testOpenAIAPIKeyMakesLLMAndTranscriptionAuthRolesAvailable() throws {
         let host = try PluginTestHostServices(secrets: ["api-key": "sk-live"])
         let plugin = OpenAIPlugin()
         plugin.activate(host: host)
 
         XCTAssertTrue(plugin.authStatus(for: .llm).isAvailable)
         XCTAssertTrue(plugin.authStatus(for: .transcription).isAvailable)
-        XCTAssertTrue(plugin.authStatus(for: .tts).isAvailable)
     }
 
     func testOpenAITranscribeUploadsCompressedM4AForRESTModels() async throws {
@@ -655,7 +649,6 @@ final class OpenAIPluginTests: XCTestCase {
 
         XCTAssertFalse(plugin.authStatus(for: .llm).isAvailable)
         XCTAssertFalse(plugin.authStatus(for: .transcription).isAvailable)
-        XCTAssertFalse(plugin.authStatus(for: .tts).isAvailable)
     }
 
     func testOpenAIUsesResponsesAPIForGPT5ModelsOnly() {
@@ -970,38 +963,6 @@ final class OpenAIPluginTests: XCTestCase {
         waiter.markOpened()
 
         try await waitTask.value
-    }
-
-    func testOpenAITTSConfigUsesMiniTTSPCMAndDefaultVoice() throws {
-        XCTAssertEqual(OpenAITTSConfiguration.defaultVoiceId, "marin")
-        XCTAssertEqual(OpenAITTSConfiguration.availableVoices.count, 13)
-        XCTAssertTrue(OpenAITTSConfiguration.availableVoices.contains { $0.id == "cedar" })
-
-        let body = OpenAITTSConfiguration.requestBody(
-            text: "Hallo Welt",
-            voice: nil,
-            instructions: "Speak calmly."
-        )
-
-        XCTAssertEqual(body["model"] as? String, "gpt-4o-mini-tts")
-        XCTAssertEqual(body["voice"] as? String, "marin")
-        XCTAssertEqual(body["input"] as? String, "Hallo Welt")
-        XCTAssertEqual(body["instructions"] as? String, "Speak calmly.")
-        XCTAssertEqual(body["response_format"] as? String, "pcm")
-    }
-
-    func testOpenAITTSPlaybackSessionStopIsIdempotent() {
-        let playback = MockOpenAITTSAudioPlayback()
-        let session = OpenAITTSPlaybackSession(task: nil, audioPlayback: playback)
-        let counter = FinishCounter()
-        session.onFinish = { counter.increment() }
-
-        session.stop()
-        session.stop()
-
-        XCTAssertFalse(session.isActive)
-        XCTAssertEqual(playback.stopCount, 1)
-        XCTAssertEqual(counter.value, 1)
     }
 
     func testOpenAIResponsesRequestBodyUsesStoreFalseAndReasoning() throws {
@@ -1360,18 +1321,6 @@ final class OpenAIPluginTests: XCTestCase {
     }
 }
 
-private final class FinishCounter: @unchecked Sendable {
-    private let lock = OSAllocatedUnfairLock(initialState: 0)
-
-    var value: Int {
-        lock.withLock { $0 }
-    }
-
-    func increment() {
-        lock.withLock { $0 += 1 }
-    }
-}
-
 private actor OpenAIFileTranscriptionRecorder {
     private(set) var sampleCounts: [Int] = []
 
@@ -1437,22 +1386,5 @@ private final class OpenAIFileTranscriptionPreviewRecorder: @unchecked Sendable 
 
     func record(_ value: String) {
         lock.withLock { $0.append(value) }
-    }
-}
-
-private final class MockOpenAITTSAudioPlayback: OpenAITTSAudioPlayback, @unchecked Sendable {
-    private let lock = OSAllocatedUnfairLock(initialState: 0)
-    var onDrained: (@Sendable () -> Void)?
-
-    var stopCount: Int {
-        lock.withLock { $0 }
-    }
-
-    func start(sampleRate: Int) throws {}
-    func appendPCM16(_ data: Data) throws {}
-    func finishInput() {}
-
-    func stop() {
-        lock.withLock { $0 += 1 }
     }
 }

@@ -139,28 +139,6 @@
         }
       }
     },
-    "Voice instructions": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "読み上げ方の指示"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anweisungen für die Stimme"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "语音生成指令"
-          }
-        }
-      }
-    },
     "Temperature Mode": {
       "localizations": {
         "ja": {
@@ -359,28 +337,6 @@
         }
       }
     },
-    "Text-to-Speech Voice": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "読み上げ音声"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stimme für die Sprachausgabe"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "语音合成音色"
-          }
-        }
-      }
-    },
     "Updated ChatGPT/Codex model list.": {
       "localizations": {
         "ja": {
@@ -403,24 +359,24 @@
         }
       }
     },
-    "Use your existing ChatGPT Plus/Pro or Codex login for prompt processing. Transcription and text-to-speech still require an API key.": {
+    "Use your existing ChatGPT Plus/Pro or Codex login for prompt processing. Transcription still requires an API key.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "既存のChatGPT Plus/ProまたはCodexのログインでプロンプト処理を利用できます。文字起こしと読み上げには引き続きAPIキーが必要です。"
+            "value": "既存のChatGPT Plus/ProまたはCodexのログインでプロンプト処理を利用できます。文字起こしには引き続きAPIキーが必要です。"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verwende deine bestehende ChatGPT-Plus-/Pro- oder Codex-Anmeldung für die Prompt-Verarbeitung. Transkription und Sprachausgabe benötigen weiterhin einen API-Schlüssel."
+            "value": "Verwende deine bestehende ChatGPT-Plus-/Pro- oder Codex-Anmeldung für die Prompt-Verarbeitung. Die Transkription benötigt weiterhin einen API-Schlüssel."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "使用现有的 ChatGPT Plus/Pro 或 Codex 登录来处理提示词。转录和语音合成功能仍需要 API 密钥。"
+            "value": "使用现有的 ChatGPT Plus/Pro 或 Codex 登录来处理提示词。转录仍需要 API 密钥。"
           }
         }
       }

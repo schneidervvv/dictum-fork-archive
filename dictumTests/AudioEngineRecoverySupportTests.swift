@@ -1755,7 +1755,8 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         XCTAssertFalse(selection.hasExplicitDeviceSelection)
         XCTAssertEqual(service.activeRecordingInput()?.uid, "BuiltInMicrophoneDevice")
         XCTAssertNil(service.selectedDeviceUID)
-        XCTAssertEqual(try savedInputDevicePriorityList(), [])
+        XCTAssertEqual(service.inputDevicePriorityList, [])
+        XCTAssertNil(UserDefaults.standard.object(forKey: UserDefaultsKeys.inputDevicePriorityList), "清空的列表在重新启动后也不会回来")
     }
 
     func testResolvedRecordingInputSelectionKeepsBuiltInSystemDefaultOnDefaultRouteWhenLidIsOpen() {

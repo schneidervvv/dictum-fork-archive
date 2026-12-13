@@ -181,7 +181,7 @@ final class VoiceBarPresentation: ObservableObject {
             case "failed": input.model = .failed(parts.count > 1 ? String(parts[1]) : "")
             case "recovered-error": input.outcome = .recoveredError
             case "translation-failed": input.outcome = .translationFailed
-            case "blocking-error": input.outcome = .blockingError(parts.count > 1 ? String(parts[1]) : "", page: .general)
+            case "blocking-error": input.outcome = .blockingError(parts.count > 1 ? String(parts[1]) : "", page: .dictation)
             case "no-ai": input.outcome = .noAI
             case "no-speech": input.outcome = .noSpeech
             default: break

@@ -123,7 +123,8 @@ final class VoiceBarRecorderErrorTests: XCTestCase {
             presentation.refresh(model)
             let message = try XCTUnwrap(model.actionFeedbackMessage, "\(error)")
             XCTAssertFalse(message.isEmpty, "\(error)")
-            XCTAssertEqual(presentation.state, .blockingError(message, page: .general), "\(error)")
+            // 麦克风设置在听写页，「打开设置」直接去那里。
+            XCTAssertEqual(presentation.state, .blockingError(message, page: .dictation), "\(error)")
             XCTAssertTrue(presentation.isActive, "\(error)")
             XCTAssertTrue(VoiceBarPresentation.replacesLegacyIndicator(model), "\(error)")
             model.dismissActionFeedback()

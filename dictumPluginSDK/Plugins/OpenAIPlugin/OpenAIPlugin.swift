@@ -2511,18 +2511,6 @@ final class OpenAIPlugin: NSObject,
         return try await session.finish()
     }
 
-    private static func errorMessage(from data: Data, statusCode: Int) -> String {
-        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let error = json["error"] as? [String: Any],
-           let message = error["message"] as? String {
-            return message
-        }
-        if let body = String(data: data, encoding: .utf8), !body.isEmpty {
-            return "HTTP \(statusCode): \(body)"
-        }
-        return "HTTP \(statusCode)"
-    }
-
     fileprivate func loginWithChatGPTInBrowser() async throws {
         let state = randomState()
         let pkce = generatePKCECodes()

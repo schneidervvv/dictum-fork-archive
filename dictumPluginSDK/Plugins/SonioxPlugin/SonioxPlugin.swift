@@ -26,14 +26,11 @@ private enum SonioxModelSelection {
 
 private enum SonioxPluginError: LocalizedError {
     case invalidURL(String)
-    case apiError(String)
 
     var errorDescription: String? {
         switch self {
         case .invalidURL(let url):
             "Invalid URL: \(url)"
-        case .apiError(let message):
-            "API error: \(message)"
         }
     }
 }

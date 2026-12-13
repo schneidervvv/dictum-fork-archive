@@ -1173,28 +1173,6 @@
         }
       }
     },
-    "Use your existing ChatGPT Plus/Pro or Codex login for prompt processing. Transcription still requires an API key.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nutzen Sie Ihren bestehenden ChatGPT-Plus-/Pro- oder Codex-Login für Prompt-Verarbeitung. Für Transkription ist weiterhin ein API-Schlüssel nötig."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "既存のChatGPT Plus/ProまたはCodexログインを使用してプロンプト処理を行います。音声認識には引き続きAPIキーが必要です。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用您现有的 ChatGPT Plus/Pro 或 Codex 登录来处理提示词。转录仍需 API 密钥。"
-          }
-        }
-      }
-    },
     "Using default models. Press Refresh to fetch all available models.": {
       "localizations": {
         "de": {

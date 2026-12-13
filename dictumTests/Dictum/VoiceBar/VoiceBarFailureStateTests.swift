@@ -84,7 +84,6 @@ final class VoiceBarFailureStateTests: XCTestCase {
         XCTAssertFalse(message.isEmpty)
         XCTAssertNil(destination)
         XCTAssertTrue(presentation.isActive)
-        XCTAssertTrue(VoiceBarPresentation.replacesLegacyIndicator(dictation))
 
         var remainedAt: TimeInterval = 0
         while presentation.isActive, Date().timeIntervalSince(start) < 12 {

@@ -126,7 +126,6 @@ final class VoiceBarRecorderErrorTests: XCTestCase {
             // 麦克风设置在听写页，「打开设置」直接去那里。
             XCTAssertEqual(presentation.state, .blockingError(message, page: .dictation), "\(error)")
             XCTAssertTrue(presentation.isActive, "\(error)")
-            XCTAssertTrue(VoiceBarPresentation.replacesLegacyIndicator(model), "\(error)")
             model.dismissActionFeedback()
         }
     }

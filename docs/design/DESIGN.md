@@ -105,21 +105,25 @@ Played by `SoundService`, all gated by the General → Sounds → "Interaction s
 - `WindowGroup` with a single main window. Default size 1040 × 680, minimum 860 × 560. Title bar is hidden and merged (`.windowStyle(.hiddenTitleBar)`, `.toolbar` with `.navigationTitle`), traffic lights sit over the sidebar.
 - `NavigationSplitView` with a fixed 212pt sidebar (`.navigationSplitViewColumnWidth(212)`), not collapsible in V0.1.0.
 - Every page has a 52pt toolbar row: page title on the left (15 semibold), page actions on the right.
-- Closing the window keeps dictum running in the menu bar. Dock icon is shown by default and can be hidden in General → App → "Show in Dock".
+- Closing the window keeps dictum running in the menu bar. Dock icon is shown by default; General → App → `显示方式` chooses menu bar and Dock, menu bar only, Dock only, or Dock while a window is open.
 
 ### 3.2 Sidebar
 
-Order is fixed. SF Symbols in parentheses. The sidebar has two modes. The main mode lists items 1–4 and a `设置` / Settings button (`gearshape`) pinned directly above the status row; clicking it opens General and switches the sidebar to the settings mode. The settings mode replaces the list with a back row (`chevron.left`, `设置` / Settings, accessibility label `返回` / Back) followed by items 5–7; the back row returns to the main mode and opens the main page that was showing when the settings mode was entered (Home when the app started inside a settings page). Opening a settings page by any other route (⌘, the status row, the menu bar) also switches to the settings mode. ⌘1 … ⌘7 work in both modes.
+Order is fixed. SF Symbols in parentheses. The sidebar has two modes. The main mode lists items 1–4 and a `设置` / Settings button (`gearshape`) pinned directly above the status row; clicking it opens General and switches the sidebar to the settings mode. The settings mode replaces the list with a back row (`chevron.left`, `设置` / Settings, accessibility label `返回` / Back) followed by the settings pages in the order below; the back row returns to the main mode and opens the main page that was showing when the settings mode was entered (Home when the app started inside a settings page). Opening a settings page by any other route (⌘, the status row, the menu bar) also switches to the settings mode. The page shortcuts work in both modes. The settings pages follow the plan in [SETTINGS_MERGE.md](SETTINGS_MERGE.md).
 
-| # | zh-Hans | English | Symbol | Prototype |
-|---|---|---|---|---|
-| 1 | 首页 | Home | `house` | home.html |
-| 2 | 历史 | History | `clock` | history.html |
-| 3 | 词典 | Dictionary | `book` | dictionary.html |
-| 4 | 风格 | Style | `wand.and.sparkles` | style.html |
-| 5 | 通用 | General | `gearshape` | settings-general.html |
-| 6 | 语音识别 | Speech | `waveform` | settings-models.html |
-| 7 | AI 模型 | AI Models | `sparkles` | settings-providers.html |
+| Order | zh-Hans | English | Symbol | Shortcut | Prototype |
+|---|---|---|---|---|---|
+| 1 | 首页 | Home | `house` | ⌘1 | home.html |
+| 2 | 历史 | History | `clock` | ⌘2 | history.html |
+| 3 | 词典 | Dictionary | `book` | ⌘3 | dictionary.html |
+| 4 | 风格 | Style | `wand.and.sparkles` | ⌘4 | style.html |
+| Settings | 通用 | General | `gearshape` | ⌘5 | settings-general.html |
+| Settings | 快捷键 | Shortcuts | `keyboard` | ⌘8 | |
+| Settings | 听写 | Dictation | `mic` | ⌘9 | |
+| Settings | 语音条 | Voice bar | `capsule` | | |
+| Settings | 语音识别 | Speech | `waveform` | ⌘6 | settings-models.html |
+| Settings | AI 模型 | AI Models | `sparkles` | ⌘7 | settings-providers.html |
+| Settings | 高级 | Advanced | `gearshape.2` | | |
 
 The selected item tints its symbol with `accent`. A status row is pinned to the bottom of the sidebar in both modes: a 7pt dot, a short label, and the engine name in caption style. Clicking it opens Speech. States:
 
@@ -356,14 +360,14 @@ Apps not covered use the global style. A per-app row wins over a group that cont
 
 ### 5.5 General 通用 (`settings-general.html`)
 
-**Layout.** Grouped form, max width 600, sections in this order:
+**Layout.** Grouped form, max width 600. General now holds 润色强度, 翻译语言, 历史与同步 and 应用; 快捷键 and 声音 moved to the 快捷键 and 听写 pages (see [SETTINGS_MERGE.md](SETTINGS_MERGE.md)). The descriptions of those two sections below still apply on their new pages, except where SETTINGS_MERGE.md C4, C6 and C8 change them.
 
 1. **快捷键 Shortcuts.** `听写` [fn] · `翻译` [fn][左 ⇧] · `取消` [esc] (fixed) · `按住快捷键` popup (`按住说话，松开结束` / `不使用`) · `按住判定时间` slider (160pt wide, 0.15–1.0 s, step 0.05 s, default 0.35 s) with the current value right of it in `textSecondary` monospaced digits (`0.35 秒` / `0.35 s`); a press held at least the current hold delay is push to talk, a shorter one toggles dictation, and a Control-only shortcut starts recording only after this long; each press reads the setting once at key-down, so a change applies to the next press · `外接键盘` [右 ⌥] with a remove button, or an `添加备用快捷键` button when empty. Footer: `外接键盘没有 fn 键时，用这个备用快捷键听写。` Clicking a key cap enters recording: accent ring, caps dim, caption `按下新快捷键`; Esc or 3 s without input restores the old value. Conflicts show inline `这个快捷键已被“{app}”使用` in `danger`.
 2. **润色强度 Polish strength.** Three selectable option cards in a row: `轻度` (`去掉「嗯」「那个」等口头禅和重复的词，其余照原话`), `标准` (`说错后改口的，只留改正后的说法；分好段落和列表；语气按风格调整`, default), `重写` (`按风格把整段话重新组织成通顺的文字`). Below, a well with `你说：…` and `写出：…` for the selected level. What each level takes from the resolved style (§5.4): sign-off and extra instructions at every level; formality, tone and emoji at `标准` and `重写`, where `标准` adjusts word choice, tone and emoji inside the speaker's own sentence structure and `重写` may reorganize the wording. A sign-off the style asks for is always at the end of the inserted text: when the model leaves it out, dictum appends it. Under the well, a separated switch row `润色结果保留在剪贴板` (default off). On: after each dictation the clipboard holds the inserted final text (the translation in a translation session), also when live-field transcription writes the text into the field and when a polish retry replaces the text in place. Off: the clipboard is restored to what it held before the dictation.
 3. **翻译语言 Translation languages.** First row `说话语言` popup: `自动识别` plus every language the speech engine supports, default `中文（简体）`. Below it, `翻译成`: a reorderable target list with drag grips; the first row carries a `默认` badge; hover shows a remove button; last row `添加语言` (the spoken language is not offered as a target). Default list: `English`. Footer: `第一个是默认目标语言。拖动可以调整顺序，语音条上按这个顺序显示。`
 4. **声音 Sound.** `麦克风` with a 12-segment live level meter and device popup (`自动（{device}）`); `更快启动蓝牙麦克风` switch with its explanation underneath in caption text, shown only when the microphone dictum will use is a Bluetooth device (default off); `提示音` switch; `听写时暂停其他声音` switch; `无声提醒` row: a 140pt slider (2–15 s, step 1 s), the value (`5 秒` / `5 s`) at its right, then a switch. Default on at 5 s. When the switch is off, the slider is disabled and the value turns `textTertiary`. When on, the voice bar shows state 3a (§6.4).
-5. **历史与同步 History & Sync.** `同步到 iCloud Drive` switch with status underneath (`2 分钟前已同步 · 1,286 条`, or `已关闭`); `同步文件夹` path (`iCloud Drive › dictum`) with `更改…`; `保留历史` popup (永久 / 1 年 / 1 个月 / 1 周 / 24 小时 / 不保留, default 1 年); `保存录音` switch. Footer: `同步文件夹里只有文字，录音只保存在这台 Mac 上。` Turning sync off asks: `关闭同步后，这台 Mac 上的历史会保留，同步文件夹里的文件不会删除。` Shortening retention asks `将删除 {n} 条早于 {date} 的记录。`
-6. **应用 App.** `开机时启动`, `在 Dock 中显示`, `界面语言` popup (跟随系统 / 简体中文 / English), `高级设置` with an `打开 ↗` button that opens the TypeWhisper settings window.
+5. **历史与同步 History & Sync.** `同步到 iCloud Drive` switch with status underneath (`2 分钟前已同步 · 1,286 条`, `2 分钟前已同步 · 历史记录未同步` when history sync is off, or `已关闭`); while sync is on, a `同步历史记录` switch under it; `同步文件夹` path (`iCloud Drive › dictum`) with `更改…`; `保留历史` popup (永久 / 1 年 / 1 个月 / 1 周 / 24 小时 / 不保留, default 1 年); `保存录音` switch. Footer: `同步文件夹里只有文字，录音只保存在这台 Mac 上。` Turning sync off asks: `关闭同步后，这台 Mac 上的历史会保留，同步文件夹里的文件不会删除。` Shortening retention asks `将删除 {n} 条早于 {date} 的记录。`
+6. **应用 App.** `开机时启动`, `显示方式` popup (菜单栏和 Dock / 仅菜单栏 / 仅 Dock / 打开窗口时显示在 Dock), `界面语言` popup (跟随系统 / 简体中文 / English), `高级设置` with an `打开 ↗` button that opens the TypeWhisper settings window.
 
 **Copy.**
 
@@ -410,7 +414,7 @@ Apps not covered use the global style. A per-app row wins over a group that cont
 
 1. **本机 On this Mac.** A radio row for `Qwen3-ASR 1.7B` with a `推荐` badge and subtitle `中英混说准确，不联网也能用 · 3.4 GB`. Right side by state (table below). Indented row `精度` popup (`8-bit · 更快` / `bf16 · 更准`; phase 1 decides the default). Disclosure `更多本机模型` reveals Whisper Large v3 Turbo and Parakeet TDT 0.6B rows with `下载` buttons. While WhisperKit downloads, its row shows the speed the downloader measured (`3.2 MB/s`, 11pt tertiary text at the right end of the row); WhisperKit reports progress per file, so there is no byte count or time left, and the speed disappears when the next 10 MB chunk is overdue, the download ends, fails or is cancelled.
 2. **云端 Cloud.** Radio rows for configured cloud ASR providers with a status badge (`已连接` success, `密钥无效` danger). Unconfigured providers sit in one disclosure row `未配置的供应商（{n}）`, collapsed by default; with nothing configured the section shows only that row. Inside it each row carries a `未配置` neutral badge; the disclosure supplies the 14 pt side padding, so its rows and the expanded key row add none of their own and line up with the rows above the disclosure. Clicking an unconfigured row expands an inline key row: secure field `粘贴 {provider} API 密钥` and `测试并使用`. Footer: `使用云端识别时，录音会发送给所选服务商。`
-3. **识别 Recognition.** `说话语言` popup (自动检测 / 中文 / English / …), `说话时显示文字` switch (streaming preview on the voice bar, default on).
+3. **识别 Recognition.** `说话语言` popup (自动检测 / 中文 / English / …). The `说话时显示文字` switch (streaming preview on the voice bar, default on) is on the 语音条 page.
 
 **Qwen3 row states.**
 

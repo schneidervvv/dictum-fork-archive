@@ -1,7 +1,8 @@
 import SwiftUI
 
+/// 主窗口的页面，按侧栏顺序排列。
 enum DictumPage: String, CaseIterable, Identifiable {
-    case home, history, dictionary, style, general, speech, aiModels
+    case home, history, dictionary, style, general, shortcuts, dictation, voiceBar, speech, aiModels, advanced
 
     var id: String { rawValue }
     var titleKey: String {
@@ -11,8 +12,12 @@ enum DictumPage: String, CaseIterable, Identifiable {
         case .dictionary: "Dictionary"
         case .style: "Style"
         case .general: "General"
+        case .shortcuts: "Shortcuts"
+        case .dictation: "Dictation"
+        case .voiceBar: "Voice bar"
         case .speech: "Speech"
         case .aiModels: "AI Models"
+        case .advanced: "Advanced"
         }
     }
     var title: String {
@@ -25,13 +30,28 @@ enum DictumPage: String, CaseIterable, Identifiable {
         case .dictionary: "book"
         case .style: "wand.and.sparkles"
         case .general: "gearshape"
+        case .shortcuts: "keyboard"
+        case .dictation: "mic"
+        case .voiceBar: "capsule"
         case .speech: "waveform"
         case .aiModels: "sparkles"
+        case .advanced: "gearshape.2"
         }
     }
-    var shortcut: KeyEquivalent { KeyEquivalent(shortcutCharacter) }
-    var shortcutCharacter: Character {
-        Character(String(Self.allCases.firstIndex(of: self)! + 1))
+    /// ⌘1–⌘7 保持原来的页面；后加的页面接着用 ⌘8、⌘9，其余页面没有数字快捷键。
+    var shortcutCharacter: Character? {
+        switch self {
+        case .home: "1"
+        case .history: "2"
+        case .dictionary: "3"
+        case .style: "4"
+        case .general: "5"
+        case .speech: "6"
+        case .aiModels: "7"
+        case .shortcuts: "8"
+        case .dictation: "9"
+        case .voiceBar, .advanced: nil
+        }
     }
-    var isSettings: Bool { [.general, .speech, .aiModels].contains(self) }
+    var isSettings: Bool { ![.home, .history, .dictionary, .style].contains(self) }
 }

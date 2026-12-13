@@ -2,7 +2,9 @@ import SwiftUI
 
 struct AppSection: View {
     @ObservedObject private var launchAtLogin = ServiceContainer.shared.launchAtLoginController
+    @AppStorage(UserDefaultsKeys.showMenuBarIcon) private var showMenuBarIcon = true
     @AppStorage(UserDefaultsKeys.dictumShowInDock) private var showInDock = true
+    @AppStorage(UserDefaultsKeys.dockIconBehaviorWhenMenuBarHidden) private var dockIconBehavior = DockIconBehavior.keepVisible.rawValue
     @State private var language = UserDefaults.standard.string(forKey: UserDefaultsKeys.preferredAppLanguage) ?? "system"
     @State private var needsRestart = false
 
@@ -20,7 +22,18 @@ struct AppSection: View {
             if let error = launchAtLogin.lastErrorDescription {
                 Text(error).font(DictumTheme.Typography.secondary).foregroundStyle(DictumTheme.danger).padding(10)
             }
-            GroupedFormToggle(title: "Show in Dock", isOn: $showInDock)
+            GroupedFormRow(separated: true) {
+                Text("Show dictum in", tableName: "DictumSettings")
+                Spacer()
+                let visibility = AppVisibility(showsMenuBarIcon: showMenuBarIcon, showsInDock: showInDock, dockIconBehavior: dockIconBehavior)
+                DictumPopup(title: "Show dictum in", selection: Binding(get: { visibility }, set: { $0.save(to: .standard) }),
+                            tableName: "DictumSettings",
+                            value: Text(LocalizedStringKey(visibility.titleKey), tableName: "DictumSettings")) {
+                    ForEach(AppVisibility.allCases) { option in
+                        Text(LocalizedStringKey(option.titleKey), tableName: "DictumSettings").tag(option)
+                    }
+                }
+            }
             GroupedFormRow(separated: true) {
                 Text("Language", tableName: "DictumShell")
                 Spacer()

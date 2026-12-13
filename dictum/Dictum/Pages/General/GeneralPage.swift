@@ -14,10 +14,8 @@ struct GeneralPage: View {
         }) {
             ScrollView {
                 VStack(spacing: 22) {
-                    ShortcutsSection()
                     PolishStrengthSection()
                     TranslationLanguagesSection()
-                    SoundSection()
                     HistorySyncSection()
                     AppSection()
                 }

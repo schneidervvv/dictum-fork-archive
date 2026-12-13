@@ -5,7 +5,7 @@ struct HotkeyRecorderView: View {
         case row
         case iconButton(systemName: String)
         case compactChip
-        case dictum
+        case dictum(emptyTitle: LocalizedStringKey = "Add Backup Shortcut", tableName: String = "DictumShell")
     }
 
     let label: String
@@ -49,8 +49,8 @@ struct HotkeyRecorderView: View {
                 iconButtonBody(systemName: systemName)
             case .compactChip:
                 compactChipBody
-            case .dictum:
-                DictumShortcutControl(label: label, isRecording: isRecording) {
+            case .dictum(let emptyTitle, let tableName):
+                DictumShortcutControl(label: label, isRecording: isRecording, emptyTitle: emptyTitle, emptyTitleTable: tableName) {
                     if isRecording { cancelRecording() } else { startRecording() }
                 }
             }

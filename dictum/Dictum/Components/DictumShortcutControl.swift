@@ -4,6 +4,8 @@ struct DictumShortcutControl: View {
     let label: String
     let isRecording: Bool
     var tableName: String = "DictumShell"
+    var emptyTitle: LocalizedStringKey = "Add Backup Shortcut"
+    var emptyTitleTable: String = "DictumShell"
     let action: () -> Void
 
     /// 键帽按设计稿显示：fn 小写，Shift 用 ⇧，例如 [fn][左 ⇧]。
@@ -17,7 +19,7 @@ struct DictumShortcutControl: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 if label.isEmpty {
-                    Text("Add Backup Shortcut", tableName: tableName)
+                    Text(emptyTitle, tableName: emptyTitleTable)
                         .padding(.horizontal, 9).frame(height: 24)
                         .background(DictumTheme.control, in: RoundedRectangle(cornerRadius: 5))
                         .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(DictumTheme.separatorStrong, lineWidth: 0.5))

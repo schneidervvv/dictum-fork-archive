@@ -90,7 +90,7 @@ struct Sidebar: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("dictum.page.\(destination.rawValue)")
                 .accessibilityAddTraits(page == destination ? .isSelected : [])
-                .keyboardShortcut(destination.shortcut, modifiers: .command)
+                .pageShortcut(destination)
             }
         }
     }
@@ -100,9 +100,19 @@ struct Sidebar: View {
         ZStack {
             ForEach(DictumPage.allCases.filter { $0.isSettings == settings }) { destination in
                 Button { page = destination } label: { EmptyView() }
-                    .keyboardShortcut(destination.shortcut, modifiers: .command)
+                    .pageShortcut(destination)
             }
         }
         .frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
+    }
+}
+
+private extension View {
+    @ViewBuilder func pageShortcut(_ page: DictumPage) -> some View {
+        if let character = page.shortcutCharacter {
+            keyboardShortcut(KeyEquivalent(character), modifiers: .command)
+        } else {
+            self
+        }
     }
 }

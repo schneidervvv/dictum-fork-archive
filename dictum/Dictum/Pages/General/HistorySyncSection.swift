@@ -5,6 +5,7 @@ struct HistorySyncSection: View {
     @State private var retention = HistoryRetention.selected()
     @State private var pendingRetention: HistoryRetention?
     @State private var confirmOff = false
+    @State private var confirmHistorySync = false
     @AppStorage(UserDefaultsKeys.saveAudioWithHistory) private var keepRecordings = true
 
     var body: some View {
@@ -20,6 +21,16 @@ struct HistorySyncSection: View {
                     if enabled { Task { await controller.enableHistorySync() } } else { confirmOff = true }
                 })) { Text("Sync to iCloud Drive", tableName: "DictumHistory") }
                 .labelsHidden().toggleStyle(.switch).controlSize(.mini).disabled(controller.isSyncing)
+            }
+            if controller.isHistorySyncOn, let preferences = controller.historySyncPreferences {
+                GroupedFormRow(separated: true) {
+                    Text("Sync history", tableName: "DictumHistory")
+                    Spacer()
+                    Toggle(isOn: Binding(get: { preferences.isEnabled }, set: { enabled in
+                        if enabled { confirmHistorySync = true } else { Task { await controller.setHistorySyncEnabled(false) } }
+                    })) { Text("Sync history", tableName: "DictumHistory") }
+                    .labelsHidden().toggleStyle(.switch).controlSize(.mini).disabled(controller.isSyncing)
+                }
             }
             if controller.needsSyncConsent {
                 GroupedFormRow(separated: true) {
@@ -53,6 +64,10 @@ struct HistorySyncSection: View {
             Button(role: .cancel) {} label: { Text("Cancel", tableName: "DictumHistory") }
             Button { Task { await controller.setMode(.off) } } label: { Text("Turn off", tableName: "DictumHistory") }
         } message: { Text("History on this Mac and files in the sync folder will be kept.", tableName: "DictumHistory") }
+        .alert(String(localized: "Sync history?", table: "DictumHistory"), isPresented: $confirmHistorySync) {
+            Button(role: .cancel) {} label: { Text("Cancel", tableName: "DictumHistory") }
+            Button { Task { await controller.setHistorySyncEnabled(true) } } label: { Text("Enable", tableName: "DictumHistory") }
+        } message: { Text("Your dictation text is added to the sync folder and shows up on your other Macs.", tableName: "DictumHistory") }
         .alert(String(localized: "Delete older history?", table: "DictumHistory"), isPresented: Binding(get: { pendingRetention != nil }, set: { if !$0 { pendingRetention = nil } })) {
             Button(role: .cancel) { pendingRetention = nil } label: { Text("Cancel", tableName: "DictumHistory") }
             Button(role: .destructive) { if let value = pendingRetention { apply(value) }; pendingRetention = nil } label: { Text("Delete", tableName: "DictumHistory") }

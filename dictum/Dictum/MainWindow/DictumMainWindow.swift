@@ -68,8 +68,12 @@ struct DictumMainView: View {
         case .dictionary: DictionaryPage()
         case .style: StylePage()
         case .general: GeneralPage()
+        case .shortcuts: ShortcutsPage()
+        case .dictation: DictationPage()
+        case .voiceBar: VoiceBarPage()
         case .speech: SpeechPage()
         case .aiModels: AIModelsPage()
+        case .advanced: AdvancedPage()
         }
     }
 }

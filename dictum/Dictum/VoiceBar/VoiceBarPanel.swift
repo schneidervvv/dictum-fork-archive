@@ -32,7 +32,8 @@ final class VoiceBarPresentation: ObservableObject {
     private var lastModelNoticeAttempt = 0
     private var lastFeedbackMessage: String?
     private var preparingDebounce = PreparingDebounce()
-    static var enabled: Bool { UserDefaults.standard.object(forKey: "dictumVoiceBarEnabled") as? Bool ?? true }
+    nonisolated static let enabledKey = "dictumVoiceBarEnabled"
+    static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
 
 #if DEBUG
     static let debugCondition: String? = {

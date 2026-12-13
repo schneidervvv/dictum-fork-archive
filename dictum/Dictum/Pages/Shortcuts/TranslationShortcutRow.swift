@@ -13,7 +13,7 @@ struct TranslationShortcutRow: View {
             HotkeyRecorderView(
                 label: hotkey.map { HotkeyService.displayName(for: $0) } ?? "",
                 title: String(localized: "Translate", table: "DictumShell"),
-                presentation: .dictum,
+                presentation: .dictum(),
                 onRecord: { newHotkey in
                     conflict = dictation.isHotkeyAssigned(newHotkey, excluding: .translation) != nil
                     guard !conflict else { return }

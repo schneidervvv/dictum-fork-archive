@@ -2,7 +2,6 @@ import SwiftUI
 
 struct PolishStrengthSection: View {
     @ObservedObject private var store = StyleStore.shared
-    @ObservedObject private var dictation = DictationViewModel.shared
     var body: some View {
         GroupedFormSection(title: "Polish strength", tableName: "DictumStyle") {
             VStack(alignment: .leading, spacing: 12) {
@@ -20,7 +19,6 @@ struct PolishStrengthSection: View {
                 }.font(.system(size: 12)).lineSpacing(4).padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     .background(DictumTheme.inset, in: RoundedRectangle(cornerRadius: 8))
             }.padding(12)
-            GroupedFormToggle(title: "Keep polished text on clipboard", isOn: $dictation.keepPolishedTextOnClipboard, tableName: "DictumStyle")
         }
     }
 }

@@ -10,12 +10,13 @@ struct DictumOnboardingView: View {
     @ObservedObject private var recorder = ServiceContainer.shared.audioRecordingService
     @ObservedObject private var models = ServiceContainer.shared.modelManagerService
     @ObservedObject private var devices = ServiceContainer.shared.audioDeviceService
-    @State private var step = Self.initialStep
+    @State private var step: Int
     @State private var microphone = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
     @State private var accessibility = AXIsProcessTrusted()
     @State private var fnAction = Self.fnUsage
-    @State private var heardSeconds = 0.0
-    @State private var meterStarted: Date?
+    @State private var heardTicks = 0
+    @State private var meterDeadline: ContinuousClock.Instant?
+    @State private var meterTimedOut = false
     @State private var meterOwned = false
     @State private var meterTask: Task<Void, Never>?
     @State private var meterCleanup: Task<Void, Never>?
@@ -30,6 +31,10 @@ struct DictumOnboardingView: View {
     @ObservedObject private var sync = ServiceContainer.shared.cloudFolderSyncController
     @State private var syncOn = true
     @FocusState private var practiceFocused: Bool
+
+    init(initialStep: Int = Self.initialStep) {
+        _step = State(initialValue: initialStep)
+    }
 
     private static var initialStep: Int {
 #if DEBUG
@@ -91,15 +96,22 @@ struct DictumOnboardingView: View {
                 guard OnboardingStep.isPractice(step) else { return }
                 if new == .recording || new == .processing { practiceFocused = true }
             }
-            .onReceive(Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()) { _ in
-                microphone = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-                accessibility = AXIsProcessTrusted()
-                fnAction = Self.fnUsage
-                if step == OnboardingStep.microphone && recorder.rawAudioLevel > 0.01 { heardSeconds += 0.1 }
-                if (step == OnboardingStep.dictationPractice || step == OnboardingStep.translationPractice), dictation.state == .inserting,
-                   dictation.sessionMode == (step == OnboardingStep.translationPractice ? .translation : .dictation),
-                   dictation.translationFailure == nil,
-                   !practiceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { completedPractice = true }
+            // 音量变化会频繁刷新视图，轮询任务需要持续到视图消失。
+            .task {
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                    microphone = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+                    accessibility = AXIsProcessTrusted()
+                    fnAction = Self.fnUsage
+                    if step == OnboardingStep.microphone, let meterDeadline {
+                        if recorder.rawAudioLevel > 0.01 { heardTicks += 1 }
+                        meterTimedOut = .now >= meterDeadline
+                    }
+                    if OnboardingStep.isPractice(step), dictation.state == .inserting,
+                       dictation.sessionMode == (step == OnboardingStep.translationPractice ? .translation : .dictation),
+                       dictation.translationFailure == nil,
+                       !practiceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { completedPractice = true }
+                }
             }
             .onAppear {
                 if UserDefaults.standard.bool(forKey: "dictumPracticeRequested") {
@@ -126,7 +138,7 @@ struct DictumOnboardingView: View {
     private var canContinue: Bool {
         switch step {
         case OnboardingStep.permissions: microphone && accessibility && fnAction == 0
-        case OnboardingStep.microphone: heardSeconds >= 1.2
+        case OnboardingStep.microphone: heardTicks >= 12
         case OnboardingStep.model: models.isModelReady
         case OnboardingStep.dictationPractice, OnboardingStep.translationPractice: completedPractice
         default: true
@@ -158,8 +170,8 @@ struct DictumOnboardingView: View {
             HStack(spacing: 4) {
                 ForEach(0..<32) { _ in Capsule().fill(DictumTheme.accent).frame(width: 7, height: CGFloat(6 + recorder.audioLevel * 80)) }
             }.frame(height: 90).padding(.top, 24)
-            text(heardSeconds >= 1.2 ? "Sounds great" : meterStarted.map { Date().timeIntervalSince($0) > 8 } == true ? "No sound yet. Try another microphone." : "Listening for sound…")
-                .foregroundStyle(heardSeconds >= 1.2 ? DictumTheme.success : DictumTheme.textSecondary)
+            text(canContinue ? "Sounds great" : meterTimedOut ? "No sound yet. Try another microphone." : "Listening for sound…")
+                .foregroundStyle(canContinue ? DictumTheme.success : DictumTheme.textSecondary)
             Picker(selection: $devices.selectedDeviceUID) {
                 ForEach(devices.inputDevices) { device in Text(verbatim: device.name).tag(Optional(device.uid)) }
             } label: { text("Microphone") }.frame(maxWidth: 280)
@@ -311,6 +323,9 @@ struct DictumOnboardingView: View {
 
     private func startMeter() {
         stopMeter()
+        heardTicks = 0
+        meterDeadline = nil
+        meterTimedOut = false
         let cleanup = meterCleanup
         meterTask = Task {
             await cleanup?.value
@@ -318,8 +333,7 @@ struct DictumOnboardingView: View {
             do {
                 try await recorder.startRecordingAsync()
                 meterOwned = true
-                meterStarted = Date()
-                heardSeconds = 0
+                meterDeadline = .now + .seconds(8)
                 failure = nil
             } catch {
                 if !Task.isCancelled { failure = error.localizedDescription }

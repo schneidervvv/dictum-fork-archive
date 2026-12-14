@@ -424,16 +424,6 @@ private final class MockSourceProgressTranscriptionPlugin: NSObject, SourceProgr
     }
 }
 
-private final class MockTTSPlaybackSession: TTSPlaybackSession, @unchecked Sendable {
-    var isActive = true
-    var onFinish: (@Sendable () -> Void)?
-
-    func stop() {
-        isActive = false
-        onFinish?()
-    }
-}
-
 private actor GateConcurrencyState {
     private var currentCount = 0
     private(set) var maxConcurrent = 0
@@ -488,41 +478,6 @@ private actor GateOperationState {
 
     func value() -> Bool {
         didRun
-    }
-}
-
-@objc(MockTTSPlugin)
-private final class MockTTSPlugin: NSObject, TTSProviderPlugin, @unchecked Sendable {
-    static let pluginId = "com.typewhisper.mock.tts"
-    static let pluginName = "Mock TTS"
-
-    private(set) var host: HostServices?
-
-    required override init() {}
-
-    func activate(host: HostServices) {
-        self.host = host
-    }
-
-    func deactivate() {
-        host = nil
-    }
-
-    var providerId: String { "mock-tts" }
-    var providerDisplayName: String { "Mock TTS" }
-    var isConfigured: Bool { true }
-    var availableVoices: [PluginVoiceInfo] { [PluginVoiceInfo(id: "default", displayName: "Default")] }
-    var selectedVoiceId: String? { host?.userDefault(forKey: "voice") as? String }
-    var settingsSummary: String? { "Default voice" }
-
-    func selectVoice(_ voiceId: String?) {
-        host?.setUserDefault(voiceId, forKey: "voice")
-    }
-
-    func speak(_ request: TTSSpeakRequest) async throws -> any TTSPlaybackSession {
-        let session = MockTTSPlaybackSession()
-        host?.setUserDefault(request.text, forKey: "lastSpokenText")
-        return session
     }
 }
 
@@ -751,7 +706,6 @@ final class ProtocolContractTests: XCTestCase {
     func testPluginAuthRolesExposeStableRawValues() {
         XCTAssertEqual(PluginAuthRole.transcription.rawValue, "transcription")
         XCTAssertEqual(PluginAuthRole.llm.rawValue, "llm")
-        XCTAssertEqual(PluginAuthRole.tts.rawValue, "tts")
     }
 
     func testPluginAuthRoleStatusResolverUsesProviderOverrideAndLegacyFallback() {
@@ -1172,25 +1126,6 @@ final class ProtocolContractTests: XCTestCase {
         let encoded = try JSONEncoder().encode(context)
         let decoded = try JSONDecoder().decode(FileJobContext.self, from: encoded)
         XCTAssertEqual(decoded, context)
-    }
-
-    func testTTSPluginCanPersistVoiceAndReceiveSpeakRequest() async throws {
-        let plugin = MockTTSPlugin()
-        let host = MockHostServices(eventBus: MockEventBus(), availableRuleNames: ["Work"])
-        plugin.activate(host: host)
-
-        plugin.selectVoice("default")
-        let session = try await plugin.speak(
-            TTSSpeakRequest(text: "Hello", language: "en", purpose: .manualReadback)
-        )
-
-        XCTAssertEqual(plugin.selectedVoiceId, "default")
-        XCTAssertEqual(plugin.settingsSummary, "Default voice")
-        XCTAssertEqual(host.userDefault(forKey: "lastSpokenText") as? String, "Hello")
-        XCTAssertTrue(session.isActive)
-
-        session.stop()
-        XCTAssertFalse(session.isActive)
     }
 
     func testPluginDictionaryTermsNormalizesPromptAndContextTokens() {

@@ -33,6 +33,10 @@
 
 - **两项按住判定测试只有约 100 ms 的调度余量**：`testSixTenthsSettingHalfSecondReleaseKeepsRecording` 与 `testChangedSettingAppliesToTheNextPress` 在 0.6 秒判定时间下真实等待 500 ms 后断言仍是轻按；并行测试导致主线程唤醒延迟超过 100 ms 时会误判为按住而失败。可选做法：注入时钟，或加大等待与判定时间的差距。影响：开发。位置：`dictumTests/Dictum/VoiceBar/HybridHotkeyTimingTests.swift:109`、`:140`（b9628e2b）。出处：PR #53 第 2 轮审查 Consider 1。证据：无，只有文字描述。记录时间：2026-12-12。
 
+## 说话人
+
+- **说话人接口的真实连接测试偶尔等不到本地服务启动**：`SpeakerProfileAPITests/testRealHTTPConnectionCanNameEnrollAndRetry` 在完整验证中等待「Loopback API listening」超过 5 秒而失败，单独重跑这一类 22 个测试全部通过。完整验证负载高时本地服务启动慢，5 秒等待不够。可选做法：加长等待，或等服务回报端口后再发请求。影响：开发。位置：`dictumTests/VoiceProfileTests.swift:809`（cc15f56a）。出处：Issue #70（删除语音合成）的完整验证。证据：`/tmp/dictum-p70-tts/verify-all.log`（3428 个测试中 1 个失败）、`/tmp/dictum-p70-tts/speaker-rerun.out`（22 个全部通过）。记录时间：2026-12-13。
+
 ## 语音条
 
 - **重试后原位替换时语音条短暂显示旧文字的字数**：润色或翻译失败后点「重试」，文字在原位置被替换时，语音条显示 `.inserted`，字数取自 `recentTranscriptionStore` 中重试前的原文（例如 20 字中文重试成 8 个英文词，仍显示「已插入 · 20 字」），约 1.2 秒后消失。`retryPolish()` 没有更新最近转写记录。`FeedbackBannerTimingTests.testRetryOutcomeReplacesThePolishFailureOnTheVoiceBar` 只覆盖未替换（`.copied`）的分支。影响：低。位置：`dictum/ViewModels/DictationViewModel.swift:4986`、`dictum/Dictum/VoiceBar/VoiceBarPanel.swift:158`（8b22ecbc）。出处：PR #57 第 2 轮审查 Consider 1。证据：无，只有文字描述。记录时间：2026-12-12。

@@ -554,7 +554,7 @@ final class PluginManifestValidationTests: XCTestCase {
         XCTAssertEqual(manifest.hosting, .cloud)
         XCTAssertEqual(manifest.requiresAPIKey, false)
         XCTAssertEqual(manifest.resolvedHosting, .cloud)
-        XCTAssertEqual(manifest.resolvedCategoryIdentifiers, ["transcription", "llm", "tts"])
+        XCTAssertEqual(manifest.resolvedCategoryIdentifiers, ["transcription", "llm"])
     }
 
     func testSonioxPlugin1213RequiresCompatibleHost18() throws {

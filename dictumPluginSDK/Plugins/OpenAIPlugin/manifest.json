@@ -6,16 +6,15 @@
     "sdkCompatibilityVersion": "v1",
     "minOSVersion": "14.0",
     "author": "TypeWhisper",
-    "description": "Cloud transcription, OpenAI/ChatGPT prompts, and text-to-speech. Use an API key for STT/TTS or ChatGPT login for prompts.",
+    "description": "Cloud transcription and OpenAI/ChatGPT prompts. Use an API key for transcription or ChatGPT login for prompts.",
     "descriptions": {
-        "de": "Cloud-Transkription, OpenAI-/ChatGPT-Prompts und Text-to-Speech. STT/TTS brauchen einen API-Key, Prompts funktionieren auch per ChatGPT-Login.",
-        "ja": "クラウド文字起こし、OpenAI/ChatGPTプロンプト、音声合成に対応します。音声認識/音声合成にはAPIキー、プロンプトにはChatGPTログインを使用できます。"
+        "de": "Cloud-Transkription und OpenAI-/ChatGPT-Prompts. Transkription braucht einen API-Key, Prompts funktionieren auch per ChatGPT-Login.",
+        "ja": "クラウド文字起こしとOpenAI/ChatGPTプロンプトに対応します。音声認識にはAPIキー、プロンプトにはChatGPTログインを使用できます。"
     },
     "category": "transcription",
     "categories": [
         "transcription",
-        "llm",
-        "tts"
+        "llm"
     ],
     "hosting": "cloud",
     "locality": "cloud",

@@ -124,17 +124,6 @@ final class SonioxPluginTests: XCTestCase {
         XCTAssertEqual(request.url?.absoluteString, "https://api.eu.soniox.com/v1/files")
     }
 
-    func testSonioxPluginAdvertisesTTSProtocolAndDefaultVoice() throws {
-        let host = try PluginTestHostServices(secrets: ["api-key": "soniox-key"])
-        let plugin = SonioxPlugin()
-
-        plugin.activate(host: host)
-
-        XCTAssertEqual(plugin.selectedVoiceId, "Maya")
-        XCTAssertTrue(plugin.availableVoices.contains { $0.id == "Adrian" })
-        XCTAssertTrue(plugin.authStatus(for: .tts).isAvailable)
-    }
-
     func testSonioxPluginAdvertisesLiveLanguageHintTranscription() {
         let plugin: Any = SonioxPlugin()
 
@@ -355,31 +344,6 @@ final class SonioxPluginTests: XCTestCase {
 
         XCTAssertEqual(payload["language_hints"] as? [String], ["uk", "ja"])
         XCTAssertEqual(payload["enable_language_identification"] as? Bool, true)
-    }
-
-    func testTTSRequestUsesJapanRegionAndPCMOutput() throws {
-        let request = try SonioxPlugin.makeTTSRequest(
-            apiKey: "soniox-key",
-            text: "Hello",
-            voiceId: "Adrian",
-            language: "de-DE",
-            modelID: "tts-rt-v2",
-            regionID: "jp"
-        )
-
-        XCTAssertEqual(request.httpMethod, "POST")
-        XCTAssertEqual(request.url?.absoluteString, "https://tts-rt.jp.soniox.com/tts")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer soniox-key")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
-        XCTAssertEqual(request.timeoutInterval, 120)
-
-        let body = try Self.jsonBody(from: request)
-        XCTAssertEqual(body["model"] as? String, "tts-rt-v2")
-        XCTAssertEqual(body["language"] as? String, "de")
-        XCTAssertEqual(body["voice"] as? String, "Adrian")
-        XCTAssertEqual(body["audio_format"] as? String, "pcm_s16le")
-        XCTAssertEqual(body["text"] as? String, "Hello")
-        XCTAssertEqual(body["sample_rate"] as? Int, 24_000)
     }
 
     func testSourceProgressTranscriptionUsesAsyncV5RESTPathAndEmitsFinalProgress() async throws {
@@ -1040,8 +1004,7 @@ final class SonioxPluginTests: XCTestCase {
         ])
     }
 
-    func testHTTP429UsesProviderMessageVariantsAndFallsBackWhenMissing() throws {
-        let response = Self.httpResponse(url: "https://tts-rt.soniox.com/tts", statusCode: 429)
+    func testHTTP429UsesProviderMessageVariantsAndFallsBackWhenMissing() {
         let variants = [
             (Data(#"{"message":"Message field"}"#.utf8), "API error: Message field"),
             (
@@ -1053,18 +1016,14 @@ final class SonioxPluginTests: XCTestCase {
         ]
 
         for (data, expectedDescription) in variants {
-            XCTAssertThrowsError(try SonioxPlugin.validateHTTPResponse(data: data, response: response)) { error in
-                XCTAssertEqual((error as? PluginTranscriptionError)?.localizedDescription, expectedDescription)
-            }
+            XCTAssertEqual(SonioxPlugin.rateLimitError(from: data).localizedDescription, expectedDescription)
         }
 
         for data in [Data(), Data("not-json".utf8), Data(#"{"message":"   "}"#.utf8)] {
-            XCTAssertThrowsError(try SonioxPlugin.validateHTTPResponse(data: data, response: response)) { error in
-                XCTAssertEqual(
-                    (error as? PluginTranscriptionError)?.localizedDescription,
-                    "Rate limit or quota exceeded. Check your provider's usage limits and credit balance, or wait and try again."
-                )
-            }
+            XCTAssertEqual(
+                SonioxPlugin.rateLimitError(from: data).localizedDescription,
+                "Rate limit or quota exceeded. Check your provider's usage limits and credit balance, or wait and try again."
+            )
         }
     }
 
@@ -1349,42 +1308,11 @@ final class SonioxPluginTests: XCTestCase {
         XCTAssertEqual(request.timeoutInterval, 10)
     }
 
-    func testModelCatalogRequestsUseSelectedRegion() throws {
+    func testModelCatalogRequestUsesSelectedRegion() throws {
         let sttRequest = try SonioxPlugin.makeSTTModelsRequest(apiKey: "soniox-key", regionID: "eu")
-        let ttsRequest = try SonioxPlugin.makeTTSModelsRequest(apiKey: "soniox-key", regionID: "jp")
 
         XCTAssertEqual(sttRequest.url?.absoluteString, "https://api.eu.soniox.com/v1/models")
-        XCTAssertEqual(ttsRequest.url?.absoluteString, "https://api.jp.soniox.com/v1/tts-models")
         XCTAssertEqual(sttRequest.value(forHTTPHeaderField: "Authorization"), "Bearer soniox-key")
-        XCTAssertEqual(ttsRequest.value(forHTTPHeaderField: "Authorization"), "Bearer soniox-key")
-    }
-
-    func testParseTTSModelsExposesFetchedVoices() throws {
-        let data = Data(
-            #"""
-            {
-              "models": [
-                {
-                  "id": "tts-rt-v2",
-                  "aliased_model_id": null,
-                  "name": "TTS v2",
-                  "languages": [{ "code": "de", "name": "German" }],
-                  "voices": [{ "id": "NewVoice", "description": "Fresh", "gender": "female" }]
-                }
-              ]
-            }
-            """#.utf8
-        )
-        let host = try PluginTestHostServices(defaults: [
-            "fetchedTTSModels": try JSONEncoder().encode(SonioxPlugin.parseTTSModelsResponse(data)),
-        ])
-        let plugin = SonioxPlugin()
-
-        plugin.activate(host: host)
-
-        XCTAssertEqual(plugin.ttsModels.map(\.id), ["tts-rt-v2"])
-        XCTAssertEqual(plugin.availableVoices.map(\.id), ["NewVoice"])
-        XCTAssertEqual(plugin.selectedVoiceId, "NewVoice")
     }
 
     func testValidateAPIKeyReturnsFalseForUnauthorizedResponse() async throws {

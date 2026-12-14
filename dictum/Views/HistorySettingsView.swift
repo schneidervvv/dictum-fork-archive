@@ -3,7 +3,6 @@ import SwiftUI
 struct HistorySettingsView: View {
     @ObservedObject private var syncController = ServiceContainer.shared.cloudFolderSyncController
     @ObservedObject private var settingsNavigation = SettingsNavigationCoordinator.shared
-    @State private var confirmingHistorySync = false
     @State private var confirmingClearHistory = false
     @StateObject private var restoreDeleteConfirmation = ActionConfirmation(duration: .seconds(4))
 
@@ -38,11 +37,6 @@ struct HistorySettingsView: View {
                     }
                 }
 
-                Section(String(localized: "Sync")) {
-                    Toggle(String(localized: "Sync History & Inbox"), isOn: historySyncBinding)
-                        .disabled(syncController.mode == .off || syncController.isSyncing)
-                }
-
                 Section(String(localized: "Restore & Delete")) {
                     Button(String(localized: "Restore Automatically Removed History")) {
                         restoreAutomaticallyRemovedHistory()
@@ -63,18 +57,6 @@ struct HistorySettingsView: View {
         }
         // Coming back to the page later starts on the page itself.
         .onDisappear { settingsNavigation.historyPart = .history }
-        .confirmationDialog(
-            String(localized: "Sync History & Inbox?"),
-            isPresented: $confirmingHistorySync,
-            titleVisibility: .visible
-        ) {
-            Button(String(localized: "Enable Sync")) {
-                Task { await syncController.setHistorySyncEnabled(true) }
-            }
-            Button(String(localized: "Cancel"), role: .cancel) {}
-        } message: {
-                    Text(String(localized: "Your saved text and Inbox state will be added to your private sync folder and become available on your other enabled dictum devices."))
-        }
         .confirmationDialog(
             String(localized: "Delete All History?"),
             isPresented: $confirmingClearHistory,
@@ -125,19 +107,6 @@ struct HistorySettingsView: View {
                 restoreDeleteConfirmation.show(restoredLater)
             }
         }
-    }
-
-    private var historySyncBinding: Binding<Bool> {
-        Binding(
-            get: { syncController.historySyncPreferences?.isEnabled == true },
-            set: { enabled in
-                if enabled {
-                    confirmingHistorySync = true
-                } else {
-                    Task { await syncController.setHistorySyncEnabled(false) }
-                }
-            }
-        )
     }
 
     private var clearHistoryMessage: String {

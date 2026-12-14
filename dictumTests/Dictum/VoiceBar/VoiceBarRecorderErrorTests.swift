@@ -3,7 +3,7 @@ import TypeWhisperPluginSDK
 import XCTest
 @testable import TypeWhisper
 
-/// 录音器在开始时报出的设备错误都是麦克风问题：语音条显示红色阻断状态，按钮打开通用页。
+/// 录音器在开始时报出的设备错误都是麦克风问题：语音条显示红色阻断状态，按钮打开听写页。
 /// 录音器的开始过程是测试里的替身，识别引擎是测试里的插件，文本插入走私有剪贴板。
 @MainActor
 final class VoiceBarRecorderErrorTests: XCTestCase {
@@ -123,9 +123,9 @@ final class VoiceBarRecorderErrorTests: XCTestCase {
             presentation.refresh(model)
             let message = try XCTUnwrap(model.actionFeedbackMessage, "\(error)")
             XCTAssertFalse(message.isEmpty, "\(error)")
-            XCTAssertEqual(presentation.state, .blockingError(message, page: .general), "\(error)")
+            // 麦克风设置在听写页，「打开设置」直接去那里。
+            XCTAssertEqual(presentation.state, .blockingError(message, page: .dictation), "\(error)")
             XCTAssertTrue(presentation.isActive, "\(error)")
-            XCTAssertTrue(VoiceBarPresentation.replacesLegacyIndicator(model), "\(error)")
             model.dismissActionFeedback()
         }
     }
@@ -137,9 +137,9 @@ final class VoiceBarRecorderErrorTests: XCTestCase {
         XCTAssertNotNil(model.lastDictationError)
 
         var opened: [DictumPage] = []
-        VoiceBarState.Destination.page(.general).open(dictation: model, openPage: { opened.append($0) })
+        VoiceBarState.Destination.page(.dictation).open(dictation: model, openPage: { opened.append($0) })
 
-        XCTAssertEqual(opened, [.general])
+        XCTAssertEqual(opened, [.dictation])
         XCTAssertNil(model.lastDictationError)
     }
 

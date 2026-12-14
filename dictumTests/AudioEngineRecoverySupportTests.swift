@@ -1566,6 +1566,64 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
         XCTAssertEqual(try savedInputDevicePriorityList().map(\.uid), ["usb-input"])
     }
 
+    /// 听写页麦克风菜单先选 A 再选 B，只用 B，A 不会悄悄留作备用麦克风。
+    func testChoosingAnotherRecordingInputReplacesThePriorityList() throws {
+        let builtIn = AudioInputDevice(deviceID: AudioDeviceID(1), name: "Built-in Mic", uid: "built-in")
+        let usb = AudioInputDevice(deviceID: AudioDeviceID(2), name: "USB Mic", uid: "usb-input")
+        let service = AudioDeviceService(
+            initialInputDevices: [builtIn, usb],
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [
+                    AudioDeviceID(1): kAudioDeviceTransportTypeBuiltIn,
+                    AudioDeviceID(2): kAudioDeviceTransportTypeUSB
+                ]
+            ),
+            inputActivationGuard: FakeAudioInputDeviceActivator()
+        )
+
+        service.chooseRecordingInput("built-in")
+        XCTAssertEqual(service.inputDevicePriorityList.map(\.uid), ["built-in"])
+
+        service.chooseRecordingInput("usb-input")
+
+        XCTAssertEqual(service.selectedDeviceUID, "usb-input")
+        XCTAssertEqual(service.inputDevicePriorityList.map(\.uid), ["usb-input"])
+        XCTAssertEqual(try savedInputDevicePriorityList().map(\.uid), ["usb-input"])
+    }
+
+    /// 列表第一位的麦克风断开时，菜单显示的是第二位；再次选它，它成为唯一的麦克风。
+    func testChoosingTheShownRecordingInputDropsDisconnectedPrimary() throws {
+        UserDefaults.standard.set(
+            try JSONEncoder().encode([
+                AudioInputDevicePriorityItem(uid: "missing-primary", name: "Desk Mic"),
+                AudioInputDevicePriorityItem(uid: "usb-input", name: "USB Mic")
+            ]),
+            forKey: UserDefaultsKeys.inputDevicePriorityList
+        )
+        // 首选断开后，已保存的选择是列表里第一个可用的麦克风。
+        UserDefaults.standard.set("usb-input", forKey: UserDefaultsKeys.selectedInputDeviceUID)
+        let service = AudioDeviceService(
+            initialInputDevices: [
+                AudioInputDevice(deviceID: AudioDeviceID(2), name: "USB Mic", uid: "usb-input")
+            ],
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(
+                transports: [AudioDeviceID(2): kAudioDeviceTransportTypeUSB]
+            ),
+            inputActivationGuard: FakeAudioInputDeviceActivator()
+        )
+        XCTAssertEqual(service.selectedDeviceUID, "usb-input")
+
+        service.chooseRecordingInput("usb-input")
+
+        XCTAssertEqual(service.selectedDeviceUID, "usb-input")
+        XCTAssertEqual(service.inputDevicePriorityList.map(\.uid), ["usb-input"])
+        XCTAssertEqual(try savedInputDevicePriorityList().map(\.uid), ["usb-input"])
+    }
+
     func testResolvedRecordingInputSelectionSkipsDisconnectedPrimaryDevice() throws {
         UserDefaults.standard.set(
             try JSONEncoder().encode([
@@ -1718,10 +1776,45 @@ final class AudioDeviceServiceCompatibilityTests: XCTestCase {
             defaultInputDeviceController: controller
         )
 
-        XCTAssertTrue(SoundSection.showsFasterBluetoothStart(service))
+        XCTAssertTrue(MicrophoneSection.showsFasterBluetoothStart(service))
 
         controller.defaultInputDevice = builtInDeviceID
-        XCTAssertFalse(SoundSection.showsFasterBluetoothStart(service))
+        XCTAssertFalse(MicrophoneSection.showsFasterBluetoothStart(service))
+    }
+
+    /// 听写页麦克风菜单选「自动」后，录音跟随系统默认输入，不再先用优先列表里的麦克风。
+    func testChoosingAutomaticRecordsFromSystemDefaultInsteadOfPriorityList() throws {
+        let builtInDeviceID = AudioDeviceID(708)
+        let usbDeviceID = AudioDeviceID(709)
+        UserDefaults.standard.set(
+            try JSONEncoder().encode([AudioInputDevicePriorityItem(uid: "usb-input", name: "USB Mic")]),
+            forKey: UserDefaultsKeys.inputDevicePriorityList
+        )
+        let service = AudioDeviceService(
+            initialInputDevices: [
+                AudioInputDevice(deviceID: builtInDeviceID, name: "MacBook Microphone", uid: "BuiltInMicrophoneDevice"),
+                AudioInputDevice(deviceID: usbDeviceID, name: "USB Mic", uid: "usb-input")
+            ],
+            monitorDeviceChanges: false,
+            probeCompatibilities: false,
+            transportResolver: FakeAudioDeviceTransportResolver(transports: [
+                builtInDeviceID: kAudioDeviceTransportTypeBuiltIn,
+                usbDeviceID: kAudioDeviceTransportTypeUSB
+            ]),
+            clamshellStateProvider: FakeClamshellStateProvider(lidClosed: false),
+            defaultInputDeviceController: FakeAudioInputDeviceDefaultController(defaultInputDeviceID: builtInDeviceID)
+        )
+        XCTAssertEqual(service.resolvedRecordingInputSelection().deviceUID, "usb-input")
+
+        service.chooseRecordingInput(nil)
+
+        let selection = service.resolvedRecordingInputSelection()
+        XCTAssertNil(selection.deviceUID)
+        XCTAssertFalse(selection.hasExplicitDeviceSelection)
+        XCTAssertEqual(service.activeRecordingInput()?.uid, "BuiltInMicrophoneDevice")
+        XCTAssertNil(service.selectedDeviceUID)
+        XCTAssertEqual(service.inputDevicePriorityList, [])
+        XCTAssertNil(UserDefaults.standard.object(forKey: UserDefaultsKeys.inputDevicePriorityList), "清空的列表在重新启动后也不会回来")
     }
 
     func testResolvedRecordingInputSelectionKeepsBuiltInSystemDefaultOnDefaultRouteWhenLidIsOpen() {

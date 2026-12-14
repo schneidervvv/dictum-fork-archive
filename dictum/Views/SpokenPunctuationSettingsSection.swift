@@ -1,6 +1,7 @@
 import SwiftUI
 
-struct SpokenPunctuationSettingsSection: View {
+/// 听写页「文字输出」里的口语标点一行：当前引擎和说话语言下，说出的标点由引擎处理还是由 dictum 转换。
+struct SpokenPunctuationRow: View {
     @ObservedObject private var pluginManager = PluginManager.shared
     @ObservedObject private var settings = SettingsViewModel.shared
     @ObservedObject private var modelManager = ServiceContainer.shared.modelManagerService
@@ -11,47 +12,36 @@ struct SpokenPunctuationSettingsSection: View {
     private let punctuationVerificationService = ServiceContainer.shared.punctuationVerificationService
 
     var body: some View {
-        Section(String(localized: "Spoken Punctuation")) {
-            if let context = activePunctuationContext,
-               let resolved = resolvedPunctuationStrategy(for: context) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Picker(selection: Binding(
-                        get: { resolved.strategy },
-                        set: { newValue in
-                            savePunctuationStrategy(newValue, for: context, resolved: resolved)
-                        }
-                    )) {
-                        ForEach(PunctuationStrategy.allCases) { strategy in
-                            Text(strategy.displayName).tag(strategy)
-                        }
-                    } label: {
-                        SettingsInfoLabel(
-                            title: String(localized: "Strategy"),
-                            info: "\(context.summary)\n\n\(resolved.strategy.description)"
-                        )
-                    }
-
+        GroupedFormRow(separated: true) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(String(localized: "Spoken Punctuation"))
+                if let context = activePunctuationContext, let resolved = resolvedPunctuationStrategy(for: context) {
                     Text(resolved.profile.verificationState.statusText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
-                    Button(String(localized: "Test Spoken Punctuation…")) {
-                        showPunctuationTestSheet = true
-                    }
-                    .buttonStyle(.bordered)
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if settings.selectedLanguage == nil {
+                    Text(String(localized: "Set a spoken language to configure punctuation behavior."))
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if modelManager.selectedProviderId == nil {
+                    Text(String(localized: "Select a transcription engine to configure punctuation behavior."))
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(String(localized: "No punctuation profile is available for the current selection."))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-            } else if settings.selectedLanguage == nil {
-                Text(String(localized: "Set a spoken language to configure punctuation behavior."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else if modelManager.selectedProviderId == nil {
-                Text(String(localized: "Select a transcription engine to configure punctuation behavior."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text(String(localized: "No punctuation profile is available for the current selection."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if let context = activePunctuationContext, let resolved = resolvedPunctuationStrategy(for: context) {
+                Button { showPunctuationTestSheet = true } label: { Text(String(localized: "Test Spoken Punctuation…")) }
+                    .buttonStyle(DictumControlStyle(kind: .smallButton))
+                DictumPopup(title: "Spoken Punctuation", selection: Binding(
+                    get: { resolved.strategy },
+                    set: { savePunctuationStrategy($0, for: context, resolved: resolved) }
+                ), tableName: "Localizable", value: Text(resolved.strategy.displayName)) {
+                    ForEach(PunctuationStrategy.allCases) { strategy in
+                        Text(strategy.displayName).tag(strategy)
+                    }
+                }
+                .help(Text(verbatim: "\(context.summary)\n\n\(resolved.strategy.description)"))
             }
         }
         .sheet(isPresented: $showPunctuationTestSheet) {

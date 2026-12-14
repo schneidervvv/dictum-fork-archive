@@ -24,10 +24,13 @@ enum HistorySyncPresentation {
         syncedLine(controller) { String(format: String(localized: "Synced to iCloud Drive · %@", table: "DictumHistory"), $0) }
     }
 
+    /// 同步打开但「同步历史记录」关闭时，文件夹里只有设置和词典等数据，状态行要说明历史没有同步。
     @MainActor
     static func settingsStatus(_ controller: CloudFolderSyncController) -> String {
         syncedLine(controller) {
-            String(format: String(localized: "Synced %@ · %lld records", table: "DictumHistory"), $0, Int64(controller.synchronizedRecordCount))
+            controller.historySyncPreferences?.isEnabled == false
+                ? String(format: String(localized: "Synced %@ · History not synced", table: "DictumHistory"), $0)
+                : String(format: String(localized: "Synced %@ · %lld records", table: "DictumHistory"), $0, Int64(controller.synchronizedRecordCount))
         }
     }
 

@@ -528,6 +528,15 @@ final class AudioDeviceService: ObservableObject, @unchecked Sendable {
         setInputDevicePriorityList([])
     }
 
+    /// 设置页的麦克风菜单：选「自动」清空优先列表，录音跟随系统默认输入；选设备则只用这一个麦克风，备用麦克风要另外添加。
+    func chooseRecordingInput(_ uid: String?) {
+        if let uid {
+            selectInputDeviceAsPrimary(uid)
+        } else {
+            clearInputDevicePriorityList()
+        }
+    }
+
     /// Replaces the whole list in one step, as the HTTP API does when a script
     /// applies or restores saved audio settings. Disconnected entries are kept.
     func replaceInputDevicePriorityList(_ items: [AudioInputDevicePriorityItem]) {

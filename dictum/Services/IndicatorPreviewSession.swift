@@ -64,8 +64,10 @@ final class IndicatorPreviewSession: NSObject, ObservableObject {
 
     /// Window notifications are posted on the main thread.
     @objc private func windowWillClose(_ notification: Notification) {
+        // 语音条页在主窗口（标识以 dictum 开头）里打开预览。
         guard let window = notification.object as? NSWindow,
-              window.identifier?.rawValue.lowercased().contains("settings") == true else { return }
+              let identifier = window.identifier?.rawValue.lowercased(),
+              identifier.contains("settings") || identifier.hasPrefix("dictum") else { return }
         stop()
     }
 

@@ -37,13 +37,11 @@
     "Faster Bluetooth start" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Faster Bluetooth start" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "更快启动蓝牙麦克风" } } } },
     "Keeps the Bluetooth microphone active between dictations. Audio between dictations is discarded. This shows the orange microphone indicator, uses more battery, and keeps headset audio in call-quality mode." : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Keeps the Bluetooth microphone active between dictations. Audio between dictations is discarded. This shows the orange microphone indicator, uses more battery, and keeps headset audio in call-quality mode." } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在两次听写之间保持蓝牙麦克风处于启用状态。两次听写之间的音频会被丢弃。这会显示橙色麦克风指示器、增加耗电量，并让耳机音频保持通话音质模式。" } } } },
     "Interaction sounds" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Interaction sounds" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "提示音" } } } },
-    "Pause other audio while dictating" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Pause other audio while dictating" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "听写时暂停其他声音" } } } },
     "Silence alert" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Silence alert" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "无声提醒" } } } },
     "%lld s" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld s" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%lld 秒" } } } },
     "History & Sync" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "History & Sync" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "历史与同步" } } } },
     "App" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "App" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "应用" } } } },
     "Launch at login" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Launch at login" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "开机时启动" } } } },
-    "Show in Dock" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Show in Dock" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在 Dock 中显示" } } } },
     "Language" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Language" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "界面语言" } } } },
     "System" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "System" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "跟随系统" } } } },
     "Advanced settings" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Advanced settings" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "高级设置" } } } },
@@ -59,7 +57,10 @@
     "Style" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Style" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "风格" } } } },
     "General" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "General" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "通用" } } } },
     "Speech" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Speech" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "语音识别" } } } },
-    "AI Models" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "AI Models" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "AI 模型" } } } }
+    "AI Models" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "AI Models" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "AI 模型" } } } },
+    "Dictation" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Dictation" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "听写" } } } },
+    "Voice bar" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Voice bar" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "语音条" } } } },
+    "Advanced" : { "localizations" : { "en" : { "stringUnit" : { "state" : "translated", "value" : "Advanced" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "高级" } } } }
   },
   "version" : "1.0"
 }

@@ -14,7 +14,6 @@ private struct SpeechSettingsForm: View {
     @ObservedObject private var models = ServiceContainer.shared.modelManagerService
     @ObservedObject private var settings = SettingsViewModel.shared
     @StateObject private var network = SpeechNetworkStatus()
-    @AppStorage(UserDefaultsKeys.indicatorTranscriptPreviewEnabled) private var previewEnabled = true
     @State private var expandedProvider: String?
     @State private var key = ""
     @State private var failure: String?
@@ -134,7 +133,6 @@ private struct SpeechSettingsForm: View {
                                 }
                             }
                         }
-                        GroupedFormToggle(title: "Show text while speaking", isOn: $previewEnabled, tableName: "DictumSpeech")
                     }
                 }
                 .frame(maxWidth: 620).padding(.horizontal, 28).padding(.top, 4).padding(.bottom, 28)

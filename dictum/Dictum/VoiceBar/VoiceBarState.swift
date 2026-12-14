@@ -33,7 +33,6 @@ enum VoiceBarState: Equatable {
         init?(tab: SettingsTab?) {
             switch tab {
             case nil: return nil
-            case .general?: self = .page(.general)
             case .dictation?, .installedPlugin?: self = .page(.speech)
             case .dictationRecovery?: self = .dictationRecovery
             default: self = .advancedSettings
@@ -138,7 +137,7 @@ extension VoiceBarState.Input.Outcome {
     /// 返回 nil 表示不是需要特别归类的反馈，由调用方按插入结果处理。
     static func feedback(icon: String?, message: String, isError: Bool, settingsTab: SettingsTab?, translation: Bool) -> Self? {
         switch icon {
-        case "mic.slash", "waveform.badge.exclamationmark": return isError ? .blockingError(message, page: .general) : .noSpeech
+        case "mic.slash", "waveform.badge.exclamationmark": return isError ? .blockingError(message, page: .dictation) : .noSpeech
         case "exclamationmark.triangle.fill": return .warning(translation: translation)
         case "doc.on.clipboard", "doc.on.doc": return .copied
         default: break

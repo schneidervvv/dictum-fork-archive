@@ -32,7 +32,9 @@ final class VoiceBarPresentation: ObservableObject {
     private var lastModelNoticeAttempt = 0
     private var lastFeedbackMessage: String?
     private var preparingDebounce = PreparingDebounce()
-    static var enabled: Bool { UserDefaults.standard.object(forKey: "dictumVoiceBarEnabled") as? Bool ?? true }
+    nonisolated static let enabledKey = "dictumVoiceBarEnabled"
+    /// 开着语音条时旧指示器在任何听写状态下都不显示，录音器和会议倒计时仍用旧指示器。
+    static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
 
 #if DEBUG
     static let debugCondition: String? = {
@@ -77,18 +79,6 @@ final class VoiceBarPresentation: ObservableObject {
     /// 确认前缀与待确认尾段连在一起显示；首个部分结果的前缀为空，只有尾段。
     var transcript: String { text + tentativeText }
     var hasTranscript: Bool { !transcript.isEmpty }
-
-    static func replacesLegacyIndicator(_ vm: DictationViewModel) -> Bool {
-        guard enabled else { return false }
-        switch vm.state {
-        case .recording, .processing, .error: return true
-        case .inserting:
-            return vm.cancelledRecordingDeadline != nil || vm.voiceBarInsertedText != nil
-                || vm.voiceBarUndeliveredText != nil
-                || ["mic.slash", "waveform.badge.exclamationmark", "exclamationmark.triangle.fill", "exclamationmark.triangle", "xmark.circle.fill", "doc.on.clipboard", "doc.on.doc"].contains(vm.actionFeedbackIcon ?? "")
-        default: return false
-        }
-    }
 
     func refresh(_ vm: DictationViewModel) {
 #if DEBUG
@@ -180,7 +170,7 @@ final class VoiceBarPresentation: ObservableObject {
             case "failed": input.model = .failed(parts.count > 1 ? String(parts[1]) : "")
             case "recovered-error": input.outcome = .recoveredError
             case "translation-failed": input.outcome = .translationFailed
-            case "blocking-error": input.outcome = .blockingError(parts.count > 1 ? String(parts[1]) : "", page: .general)
+            case "blocking-error": input.outcome = .blockingError(parts.count > 1 ? String(parts[1]) : "", page: .dictation)
             case "no-ai": input.outcome = .noAI
             case "no-speech": input.outcome = .noSpeech
             default: break

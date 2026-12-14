@@ -5,10 +5,13 @@ import Carbon
 
 final class DictumShellTests: XCTestCase {
     func testSidebarOrderAndKeyboardShortcuts() {
-        XCTAssertEqual(DictumPage.allCases, [.home, .history, .dictionary, .style, .general, .speech, .aiModels])
-        XCTAssertEqual(DictumPage.allCases.map(\.shortcutCharacter), Array("1234567"))
-        XCTAssertEqual(Set(DictumPage.allCases.map(\.shortcutCharacter)).count, 7)
-        XCTAssertEqual(DictumPage.allCases.filter(\.isSettings), [.general, .speech, .aiModels])
+        XCTAssertEqual(DictumPage.allCases, [.home, .history, .dictionary, .style, .general, .shortcuts, .dictation, .voiceBar,
+                                             .speech, .aiModels, .advanced])
+        // ⌘1–⌘7 仍是原来的页面，新页面接着用 ⌘8、⌘9。
+        let pagesByShortcut = Dictionary(uniqueKeysWithValues: DictumPage.allCases.compactMap { page in page.shortcutCharacter.map { ($0, page) } })
+        XCTAssertEqual(pagesByShortcut, ["1": .home, "2": .history, "3": .dictionary, "4": .style, "5": .general, "6": .speech,
+                                         "7": .aiModels, "8": .shortcuts, "9": .dictation])
+        XCTAssertEqual(DictumPage.allCases.filter(\.isSettings), [.general, .shortcuts, .dictation, .voiceBar, .speech, .aiModels, .advanced])
     }
 
     func testReadySpeechReflectsAIConfiguration() {

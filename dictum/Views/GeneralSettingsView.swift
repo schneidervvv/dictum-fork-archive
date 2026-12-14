@@ -1,6 +1,4 @@
-import SwiftUI
-import ServiceManagement
-import TypeWhisperPluginSDK
+import AppKit
 
 private func completeApplicationRelaunch(_ application: NSRunningApplication?, _ error: Error?) {
     guard application != nil, error == nil else { return }
@@ -8,92 +6,6 @@ private func completeApplicationRelaunch(_ application: NSRunningApplication?, _
     RunLoop.main.perform(inModes: [.default]) {
         MainActor.assumeIsolated { NSApplication.shared.terminate(nil) }
     }
-}
-
-struct GeneralSettingsView: View {
-    @ObservedObject private var launchAtLogin = ServiceContainer.shared.launchAtLoginController
-    @State private var appLanguage: String = {
-        if let lang = UserDefaults.standard.string(forKey: UserDefaultsKeys.preferredAppLanguage) {
-            return lang
-        }
-        let preferredLanguage = Locale.preferredLanguages.first
-        if preferredLanguage?.hasPrefix("ja") == true {
-            return "ja"
-        }
-        if preferredLanguage?.hasPrefix("zh") == true {
-            return "zh-Hans"
-        }
-        return preferredLanguage?.hasPrefix("de") == true ? "de" : "en"
-    }()
-    @State private var showRestartAlert = false
-
-    var body: some View {
-        VStack(spacing: 0) {
-            SettingsPageHeader(String(localized: "General"))
-            Divider()
-
-            Form {
-                // The spoken language lives on the Dictation page next to the engine
-                // it applies to; this page keeps the app language.
-                Section(String(localized: "Language")) {
-                Picker(String(localized: "App Language"), selection: $appLanguage) {
-                    Text(String(localized: "English")).tag("en")
-                    Text(String(localized: "Deutsch")).tag("de")
-                    Text(String(localized: "日本語")).tag("ja")
-                    Text(String(localized: "简体中文")).tag("zh-Hans")
-                }
-                .onChange(of: appLanguage) {
-                    UserDefaults.standard.set(appLanguage, forKey: UserDefaultsKeys.preferredAppLanguage)
-                    UserDefaults.standard.set([appLanguage], forKey: "AppleLanguages")
-                    showRestartAlert = true
-                }
-            }
-
-                Section(String(localized: "Startup")) {
-                Toggle(String(localized: "Launch at Login"), isOn: Binding(
-                    get: { launchAtLogin.isEnabled || launchAtLogin.requiresApproval },
-                    set: { launchAtLogin.setUserChoice($0) }
-                ))
-
-                Text(String(localized: "dictum will start automatically when you log in."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                if launchAtLogin.requiresApproval {
-                    HStack {
-                        Text(String(localized: "macOS needs your approval in Login Items before dictum can start at login."))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button(String(localized: "Open Login Items")) {
-                            SMAppService.openSystemSettingsLoginItems()
-                        }
-                    }
-                }
-            }
-
-            }
-            .formStyle(.grouped)
-            .padding(.horizontal, SettingsLayoutMetrics.pagePadding)
-            .padding(.bottom, SettingsLayoutMetrics.pagePadding)
-        }
-        .frame(minWidth: 500, minHeight: 300)
-        // System Settings can change the login item while TypeWhisper runs, including after
-        // "Open Login Items" while this page stays open.
-        .onAppear { launchAtLogin.refreshStatus() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            launchAtLogin.refreshStatus()
-        }
-        .alert(String(localized: "Restart Required"), isPresented: $showRestartAlert) {
-            Button(String(localized: "Restart Now")) {
-                ApplicationRelauncher.relaunch()
-            }
-            Button(String(localized: "Later"), role: .cancel) {}
-        } message: {
-            Text(String(localized: "The language change will take effect after restarting dictum."))
-        }
-    }
-
 }
 
 @MainActor

@@ -1,6 +1,40 @@
 import SwiftUI
 import TypeWhisperPluginSDK
 
+/// 供应商列表的一行。整行不能是 Button：按钮会吃掉 List 拖动排序需要的按下事件，
+/// 所以点击、键盘和 VoiceOver 的选中动作都在这里分别补上。
+struct AIModelsProviderRow: View {
+    let position: Int
+    let providerID: String
+    let name: String
+    let modelID: String
+    let status: Color
+    let isSelected: Bool
+    let isHovered: Bool
+    let select: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "line.3.horizontal").font(.system(size: 10)).foregroundStyle(.tertiary)
+                .opacity(isHovered ? 1 : 0)
+            Text(verbatim: "\(position)").foregroundStyle(.secondary).frame(width: 14)
+            ProviderLogoTile(asset: ProviderLogo.asset(providerId: providerID),
+                             fallbackSymbol: ProviderLogo.languageModelFallbackSymbol, size: 28)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: name).lineLimit(1)
+                Text(verbatim: modelID).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Circle().fill(status).frame(width: 7, height: 7)
+        }.padding(.vertical, 6).padding(.horizontal, 4).contentShape(Rectangle())
+            .onTapGesture(perform: select)
+            .keyboardActivatableCard(cornerRadius: 9, action: select)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { select() }
+    }
+}
+
 struct AIModelsPage: View {
     @ObservedObject private var plugins = PluginManager.shared
     @ObservedObject private var processing = ServiceContainer.shared.promptProcessingService
@@ -79,23 +113,13 @@ struct AIModelsPage: View {
         VStack(alignment: .leading, spacing: 12) {
             List {
                 ForEach(Array(processing.fallbackPriorityList.enumerated()), id: \.element.id) { index, item in
-                    Button { selection = item.id } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "line.3.horizontal").font(.system(size: 10)).foregroundStyle(.tertiary)
-                            .opacity(hoveredProvider == item.id ? 1 : 0)
-                        Text(verbatim: "\(index + 1)").foregroundStyle(.secondary).frame(width: 14)
-                        logo(item, size: 28)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(verbatim: name(item)).lineLimit(1)
-                            Text(verbatim: ProviderConfiguration.effectiveModelID(item, processing: processing) ?? "")
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                        Circle().fill(processing.failedFallbackIDs.contains(item.id) ? DictumTheme.danger :
-                                        processing.isProviderReady(item.providerId) ? DictumTheme.success : DictumTheme.warning)
-                            .frame(width: 7, height: 7)
-                    }.padding(.vertical, 6).padding(.horizontal, 4).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+                    AIModelsProviderRow(
+                        position: index + 1, providerID: item.providerId, name: name(item),
+                        modelID: ProviderConfiguration.effectiveModelID(item, processing: processing) ?? "",
+                        status: processing.failedFallbackIDs.contains(item.id) ? DictumTheme.danger :
+                            processing.isProviderReady(item.providerId) ? DictumTheme.success : DictumTheme.warning,
+                        isSelected: selected?.id == item.id, isHovered: hoveredProvider == item.id
+                    ) { selection = item.id }
                         .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
                         .listRowSeparator(.hidden)
                         .listRowBackground(RoundedRectangle(cornerRadius: 9).fill(selected?.id == item.id ? DictumTheme.accentSoft : .clear))

@@ -4,6 +4,27 @@ import TypeWhisperPluginSDK
 
 @MainActor
 final class PolishConfigurationTests: XCTestCase {
+    func testMovingFirstProviderToEndChangesPolishPriorityAfterReload() throws {
+        let suite = "PolishConfigurationTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let processing = PromptProcessingService(userDefaults: defaults)
+        processing.addLLMFallback(providerId: "openrouter", modelId: "google/gemma-4-26b-a4b-it:free")
+        processing.addLLMFallback(providerId: "openai-compatible:deepseek", modelId: "deepseek-flash")
+        let original = processing.fallbackPriorityList
+
+        processing.moveLLMFallbacks(from: IndexSet(integer: 0), to: 2)
+
+        XCTAssertEqual(processing.fallbackPriorityList, Array(original.reversed()))
+        let restored = PromptProcessingService(userDefaults: defaults)
+        XCTAssertEqual(restored.fallbackPriorityList, Array(original.reversed()))
+        XCTAssertEqual(restored.primaryFallbackItem, original.last)
+        let resolution = restored.workflowProviderResolution(
+            providerOverride: nil, cloudModelOverride: nil, effortOverride: nil
+        )
+        XCTAssertEqual(resolution.attempts.map(\.providerId), ["openai-compatible:deepseek", "openrouter"])
+    }
+
     func testFreshInstallHasNoProviderAndStandardStrength() throws {
         let suite = "PolishConfigurationTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
